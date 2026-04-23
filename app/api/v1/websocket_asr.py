@@ -200,8 +200,27 @@ class Qwen3ASRService:
             pass
 
     async def handle_connection(self, websocket: WebSocket, task_id: str):
+        """处理 WebSocket 连接（安全修复：先鉴权后接受）"""
+        # 安全修复：在 accept() 前验证 token，防止未授权连接
+        from ...core.security import extract_websocket_token, validate_token_value
+        
+        token = extract_websocket_token(websocket)
+        is_valid_token = validate_token_value(token)
+        
+        if not is_valid_token:
+            logger.warning(f"[{task_id}] WebSocket 鉴权失败")
+            # 发送错误后直接关闭，不接受连接
+            await websocket.send_json({
+                "type": "error",
+                "task_id": task_id,
+                "message": "Authentication failed",
+            })
+            await websocket.close(code=4001)
+            return
+        
+        # 鉴权通过，接受连接
         await websocket.accept()
-        logger.info(f"[{task_id}] Qwen3 WebSocket 连接已建立")
+        logger.info(f"[{task_id}] Qwen3 WebSocket 连接已建立（已鉴权）")
 
         ctx = ConnectionContext()
 

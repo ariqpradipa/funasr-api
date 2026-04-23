@@ -14,13 +14,14 @@ from fastapi import Request
 from ...core.config import settings
 from ...core.exceptions import InvalidMessageException
 from ...utils.audio import (
+    cleanup_temp_file,
     download_audio_from_url,
     save_audio_to_temp_file,
     normalize_audio_for_asr,
     get_audio_duration,
-    cleanup_temp_file,
     get_audio_file_suffix,
 )
+from ...utils.audio_validator import validate_audio_upload
 
 logger = logging.getLogger(__name__)
 
@@ -178,6 +179,16 @@ class AudioProcessingService:
                 raise InvalidMessageException(
                     f"音频文件太大，最大支持{max_mb}MB", task_id
                 )
+
+            # 安全修复：验证上传文件的内容类型和 magic bytes
+            is_valid, message = validate_audio_upload(
+                data=audio_data,
+                content_type=None,  # Content-Type 在 FastAPI UploadFile 中，但这里只接收 bytes
+                filename=filename,
+            )
+            if not is_valid:
+                raise InvalidMessageException(f"无效的音频文件：{message}", task_id)
+            logger.debug(f"[{task_id}] 音频文件验证通过：{message}")
 
             # 检测音频格式并保存临时文件
             file_suffix = get_audio_file_suffix(
