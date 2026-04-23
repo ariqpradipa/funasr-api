@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-安全相关功能
-包含鉴权、token验证等安全功能
+Security Related Functions
+Contains authentication, token verification and other security functions
 """
 
 from typing import Optional
@@ -14,7 +14,7 @@ WEBSOCKET_QUERY_TOKEN_KEYS = ("token", "x_nls_token", "X-NLS-Token")
 
 
 def normalize_token(token: Optional[str]) -> Optional[str]:
-    """将 token 归一化为非空字符串或 None。"""
+    """Normalize token to non-empty string or None."""
     if token is None:
         return None
 
@@ -23,7 +23,7 @@ def normalize_token(token: Optional[str]) -> Optional[str]:
 
 
 def get_expected_api_key(expected_token: Optional[str] = None) -> Optional[str]:
-    """获取归一化后的期望 API_KEY。"""
+    """Get normalized expected API_KEY."""
     if expected_token is not None:
         return normalize_token(expected_token)
     return normalize_token(settings.API_KEY)
@@ -32,16 +32,16 @@ def get_expected_api_key(expected_token: Optional[str] = None) -> Optional[str]:
 def mask_sensitive_data(
     data: str, mask_char: str = "*", keep_prefix: int = 4, keep_suffix: int = 4
 ) -> str:
-    """遮盖敏感数据
+    """Mask sensitive data
 
     Args:
-        data: 需要遮盖的数据
-        mask_char: 遮盖字符
-        keep_prefix: 保留前缀字符数
-        keep_suffix: 保留后缀字符数
+        data: Data to mask
+        mask_char: Mask character
+        keep_prefix: Number of prefix characters to keep
+        keep_suffix: Number of suffix characters to keep
 
     Returns:
-        遮盖后的数据
+        Masked data
     """
     if not data or len(data) <= keep_prefix + keep_suffix:
         return data
@@ -55,14 +55,14 @@ def mask_sensitive_data(
 
 
 def validate_token_value(token: Optional[str], expected_token: Optional[str] = None) -> bool:
-    """验证访问令牌
+    """Verify access token
 
     Args:
-        token: 客户端提供的token
-        expected_token: 期望的token值（从环境变量读取），如果为None则鉴权可选
+        token: Token provided by client
+        expected_token: Expected token value (read from environment variable), if None authentication is optional
 
     Returns:
-        bool: 验证结果
+        bool: Verification result
     """
     normalized_expected_token = get_expected_api_key(expected_token)
     if not normalized_expected_token:
@@ -72,11 +72,11 @@ def validate_token_value(token: Optional[str], expected_token: Optional[str] = N
     if not normalized_token:
         return False
 
-    # 简单的token格式验证（长度检查）
+    # Simple token format verification (length check)
     if len(normalized_token) < 10:
         return False
 
-    # 验证token是否匹配
+    # Verify if token matches
     if normalized_token != normalized_expected_token:
         return False
 
@@ -84,12 +84,12 @@ def validate_token_value(token: Optional[str], expected_token: Optional[str] = N
 
 
 def extract_header_token(request: Request) -> Optional[str]:
-    """从标准头部提取 token。"""
+    """Extract token from standard header."""
     return normalize_token(request.headers.get(TOKEN_HEADER_NAME))
 
 
 def extract_bearer_token(request: Request) -> Optional[str]:
-    """从 Authorization: Bearer 提取 token。"""
+    """Extract token from Authorization: Bearer."""
     auth_header = request.headers.get("Authorization")
     if not auth_header:
         return None
@@ -101,12 +101,12 @@ def extract_bearer_token(request: Request) -> Optional[str]:
 
 
 def extract_openai_token(request: Request) -> Optional[str]:
-    """OpenAI 兼容接口鉴权：优先 Bearer，其次 X-NLS-Token。"""
+    """OpenAI compatible interface authentication: priority Bearer, then X-NLS-Token."""
     return extract_bearer_token(request) or extract_header_token(request)
 
 
 def extract_websocket_token(websocket) -> Optional[str]:
-    """从 WebSocket 连接中提取 token。"""
+    """Extract token from WebSocket connection."""
     if hasattr(websocket, "headers"):
         token = normalize_token(websocket.headers.get(TOKEN_HEADER_NAME))
         if token:
@@ -126,7 +126,7 @@ def _validate_resolved_token(
     missing_message: str,
     expected_token: Optional[str] = None,
 ) -> tuple[bool, str]:
-    """统一 token 校验逻辑。"""
+    """Unified token verification logic."""
     expected = get_expected_api_key(expected_token)
     normalized_token = normalize_token(token)
 
@@ -144,30 +144,30 @@ def _validate_resolved_token(
 
 
 def validate_token(request: Request, task_id: str = "") -> tuple[bool, str]:
-    """验证X-NLS-Token头部"""
+    """Verify X-NLS-Token header"""
     _ = task_id
     token = extract_header_token(request)
-    return _validate_resolved_token(token, "缺少X-NLS-Token头部")
+    return _validate_resolved_token(token, "Missing X-NLS-Token header")
 
 
 def validate_openai_token(request: Request, task_id: str = "") -> tuple[bool, str]:
-    """验证 OpenAI 兼容接口 token（Bearer/X-NLS-Token）。"""
+    """Verify OpenAI compatible interface token (Bearer/X-NLS-Token)."""
     _ = task_id
     token = extract_openai_token(request)
-    return _validate_resolved_token(token, "缺少Authorization Bearer或X-NLS-Token头部")
+    return _validate_resolved_token(token, "Missing Authorization Bearer or X-NLS-Token header")
 
 
 def validate_token_websocket(token: str, task_id: str = "") -> tuple[bool, str]:
-    """验证WebSocket连接中的token"""
+    """Verify token in WebSocket connection"""
     _ = task_id
-    return _validate_resolved_token(token, "缺少token参数")
+    return _validate_resolved_token(token, "Missing token parameter")
 
 
 def validate_websocket_token(websocket, task_id: str = "") -> tuple[bool, str]:
-    """验证 WebSocket 连接 token（header/query 参数）。"""
+    """Verify WebSocket connection token (header/query parameters)."""
     _ = task_id
     token = extract_websocket_token(websocket)
     return _validate_resolved_token(
         token,
-        "缺少鉴权信息，请通过 X-NLS-Token header 或 token/x_nls_token 查询参数传入",
+        "Missing authentication information, please pass via X-NLS-Token header or token/x_nls_token query parameter",
     )

@@ -5,8 +5,8 @@
 import sys
 import os
 
-# 强制离线模式，必须在任何 HF/transformers 导入前设置
-# 注意：不要设置 HF_HUB_OFFLINE=1，否则 vLLM 会把 model_id 替换为绝对路径
+# Force offline mode, must be set before any HF/transformers imports
+# Note: do not set HF_HUB_OFFLINE=1, otherwise vLLM will replace model_id with absolute path
 os.environ.setdefault("HF_HUB_LOCAL_FILES_ONLY", "1")
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
@@ -68,7 +68,7 @@ def _run_server(workers: int) -> None:
         if not run_cli_preflight():
             sys.exit(1)
     elif workers > 1:
-        print(f"多Worker模式({workers})，启动前仅进行最小 preflight")
+        print(f"Multi-worker mode ({workers}), performing minimal preflight before startup")
 
     uvicorn.run(
         "app.main:app",
@@ -82,7 +82,7 @@ def _run_server(workers: int) -> None:
 
 
 def main() -> None:
-    """主入口"""
+    """Main entry point"""
     workers = int(os.getenv("WORKERS", "1"))
     _disable_third_party_progress_bars()
 
@@ -90,17 +90,17 @@ def main() -> None:
         try:
             from app.cli.startup_tui import run_tui
         except ImportError as exc:
-            print(f"TUI 启动界面不可用，回退普通模式: {exc}")
+            print(f"TUI startup interface unavailable, falling back to plain mode: {exc}")
         else:
             sys.exit(run_tui(sys.argv[1:]))
 
     try:
         _run_server(workers)
     except KeyboardInterrupt:
-        print("\n已停止")
+        print("\nStopped")
         sys.exit(0)
     except Exception as e:
-        print(f"启动失败: {e}")
+        print(f"Startup failed: {e}")
         sys.exit(1)
 
 

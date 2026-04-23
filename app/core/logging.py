@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-日志配置模块
-统一的日志配置和管理，支持多 Worker 模式
+Logging Configuration Module
+Unified logging configuration and management, supports multi-worker mode
 """
 
 import logging
@@ -16,16 +16,16 @@ from .config import settings
 
 
 class StructuredLogFormatter(logging.Formatter):
-    """结构化JSON日志格式化器
+    """Structured JSON log formatter
 
-    将日志记录格式化为JSON格式，支持extra字段传递结构化数据。
+    Formats log records as JSON, supports extra fields for structured data.
 
-    输出示例:
+    Output example:
     {
         "timestamp": "2025-01-31T12:00:00Z",
         "level": "INFO",
         "logger": "app.services.asr",
-        "message": "推理完成",
+        "message": "Inference completed",
         "task_id": "xxx",
         "duration_ms": 1234,
         "audio_duration_sec": 60,
@@ -37,7 +37,7 @@ class StructuredLogFormatter(logging.Formatter):
     def __init__(self, include_extra: bool = True):
         """
         Args:
-            include_extra: 是否包含extra字段中的结构化数据
+            include_extra: Whether to include structured data from extra fields
         """
         super().__init__()
         self.include_extra = include_extra
@@ -50,7 +50,7 @@ class StructuredLogFormatter(logging.Formatter):
         }
 
     def format(self, record: logging.LogRecord) -> str:
-        """将日志记录格式化为JSON"""
+        """Format log record as JSON"""
         log_data: Dict[str, Any] = {
             "timestamp": datetime.fromtimestamp(record.created, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
             "level": record.levelname,
@@ -58,12 +58,12 @@ class StructuredLogFormatter(logging.Formatter):
             "message": record.getMessage(),
         }
 
-        # 添加worker_id（多worker模式下）
+        # Add worker_id (in multi-worker mode)
         workers = int(os.getenv("WORKERS", "1"))
         if workers > 1:
             log_data["worker_id"] = f"worker-{os.getpid()}"
 
-        # 添加异常信息（如果有）
+        # Add exception information (if any)
         if record.exc_info:
             exc_type = record.exc_info[0]
             exc_value = record.exc_info[1]
@@ -73,7 +73,7 @@ class StructuredLogFormatter(logging.Formatter):
                     "message": str(exc_value)
                 }
 
-        # 添加extra字段中的结构化数据
+        # Add structured data from extra fields
         if self.include_extra:
             extra_data = self._extract_extra_data(record)
             if extra_data:
@@ -82,7 +82,7 @@ class StructuredLogFormatter(logging.Formatter):
         return json.dumps(log_data, ensure_ascii=False, default=str)
 
     def _extract_extra_data(self, record: logging.LogRecord) -> Dict[str, Any]:
-        """从日志记录中提取extra数据"""
+        """Extract extra data from log record"""
         extra_data = {}
         for key, value in record.__dict__.items():
             if key not in self._reserved_attrs and not key.startswith('_'):
@@ -91,13 +91,13 @@ class StructuredLogFormatter(logging.Formatter):
 
 
 class HybridLogFormatter(logging.Formatter):
-    """混合日志格式化器
+    """Hybrid log formatter
 
-    根据日志内容自动选择格式：
-    - 包含结构化数据（extra字段）的日志使用JSON格式
-    - 普通日志使用文本格式
+    Automatically selects format based on log content:
+    - Logs with structured data (extra fields) use JSON format
+    - Regular logs use text format
 
-    这允许在代码中逐步迁移到结构化日志，同时保持可读性。
+    This allows gradual migration to structured logging in code while maintaining readability.
     """
 
     def __init__(
@@ -117,19 +117,19 @@ class HybridLogFormatter(logging.Formatter):
         }
 
     def format(self, record: logging.LogRecord) -> str:
-        """根据内容选择格式"""
-        # 检查是否有extra数据
+        """Select format based on content"""
+        # Check if there is extra data
         has_extra = self._has_extra_data(record)
 
         if has_extra:
             return self.json_formatter.format(record)
         else:
-            # 使用文本格式
+            # Use text format
             text_formatter = logging.Formatter(self.text_format)
             return text_formatter.format(record)
 
     def _has_extra_data(self, record: logging.LogRecord) -> bool:
-        """检查日志记录是否包含extra数据"""
+        """Check if log record contains extra data"""
         for key in record.__dict__.keys():
             if key not in self._reserved_attrs and not key.startswith('_'):
                 return True
@@ -137,15 +137,15 @@ class HybridLogFormatter(logging.Formatter):
 
 
 def get_structured_logger(name: str) -> logging.Logger:
-    """获取支持结构化日志的记录器
+    """Get a logger that supports structured logging
 
-    这是一个便捷函数，返回一个配置好的日志记录器，
-    可以直接使用 extra 参数记录结构化数据。
+    This is a convenience function that returns a configured logger,
+    which can directly use the extra parameter to record structured data.
 
-    示例:
+    Example:
         logger = get_structured_logger(__name__)
         logger.info(
-            "推理完成",
+            "Inference completed",
             extra={
                 "duration_ms": 1234,
                 "audio_duration_sec": 60,
@@ -155,10 +155,10 @@ def get_structured_logger(name: str) -> logging.Logger:
         )
 
     Args:
-        name: 记录器名称
+        name: Logger name
 
     Returns:
-        配置好的日志记录器
+        Configured logger
     """
     return logging.getLogger(name)
 
@@ -173,19 +173,19 @@ def log_inference_metrics(
     status: str = "success",
     **kwargs
 ) -> None:
-    """记录推理性能指标
+    """Record inference performance metrics
 
-    这是一个辅助函数，用于统一记录推理性能指标。
+    This is a helper function used to uniformly record inference performance metrics.
 
     Args:
-        logger: 日志记录器
-        message: 日志消息
-        task_id: 任务ID
-        duration_ms: 推理耗时（毫秒）
-        audio_duration_sec: 音频时长（秒）
-        model_id: 模型ID
-        status: 状态（success/error）
-        **kwargs: 其他结构化数据
+        logger: Logger
+        message: Log message
+        task_id: Task ID
+        duration_ms: Inference duration (milliseconds)
+        audio_duration_sec: Audio duration (seconds)
+        model_id: Model ID
+        status: Status (success/error)
+        **kwargs: Other structured data
     """
     extra: Dict[str, Any] = {
         "status": status,
@@ -200,24 +200,24 @@ def log_inference_metrics(
     if model_id:
         extra["model_id"] = model_id
 
-    # 计算RTF（实时率）
+    # Calculate RTF (Real Time Factor)
     if duration_ms is not None and audio_duration_sec is not None and audio_duration_sec > 0:
         rtf = (duration_ms / 1000) / audio_duration_sec
         extra["rtf"] = round(rtf, 4)
 
-    # 添加其他数据
+    # Add other data
     extra.update(kwargs)
 
     logger.info(message, extra=extra)
 
 
 def get_worker_id() -> str:
-    """获取当前 Worker ID
+    """Get current Worker ID
 
     Returns:
-        Worker 标识符，格式为 'worker-{pid}' 或 'main'
+        Worker identifier, format is 'worker-{pid}' or 'main'
     """
-    # 检查是否在多 worker 模式下
+    # Check if in multi-worker mode
     workers = int(os.getenv("WORKERS", "1"))
     if workers > 1:
         return f"worker-{os.getpid()}"
@@ -233,61 +233,61 @@ def setup_logging(
     worker_id: Optional[str] = None,
     use_structured: bool = False,
 ) -> None:
-    """设置应用日志配置
+    """Setup application logging configuration
 
     Args:
-        level: 日志级别
-        log_file: 日志文件路径
-        format_string: 日志格式字符串
-        max_bytes: 单个日志文件最大大小（字节）
-        backup_count: 保留的备份文件数量
-        worker_id: Worker 标识符（多 Worker 模式下使用）
-        use_structured: 是否使用结构化JSON日志格式
+        level: Log level
+        log_file: Log file path
+        format_string: Log format string
+        max_bytes: Maximum log file size (bytes)
+        backup_count: Number of backup files to retain
+        worker_id: Worker identifier (used in multi-worker mode)
+        use_structured: Whether to use structured JSON log format
     """
-    # 使用传入的参数或配置文件中的设置
+    # Use passed parameters or settings from config file
     log_level = level or settings.LOG_LEVEL
     log_file_path = log_file or settings.LOG_FILE
     max_file_size = max_bytes or settings.LOG_MAX_BYTES
     backup_files = backup_count or settings.LOG_BACKUP_COUNT
 
-    # 获取 Worker ID
+    # Get Worker ID
     current_worker_id = worker_id or get_worker_id()
     workers = int(os.getenv("WORKERS", "1"))
     worker_log_path: Optional[Path] = None
 
-    # 确定日志格式
+    # Determine log format
     if use_structured:
-        # 使用结构化日志格式
+        # Use structured log format
         formatter: logging.Formatter = StructuredLogFormatter()
     else:
-        # 使用混合格式（普通日志文本，带extra的JSON）
+        # Use hybrid format (regular logs as text, logs with extra as JSON)
         if workers > 1:
             text_format = format_string or f"%(asctime)s - [{current_worker_id}] - %(name)s - %(levelname)s - %(message)s"
         else:
             text_format = format_string or "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
         formatter = HybridLogFormatter(text_format=text_format)
 
-    # 创建处理器列表
+    # Create handler list
     stream_handler = logging.StreamHandler(sys.stdout)
     stream_handler.setFormatter(formatter)
     handlers: list[logging.Handler] = [stream_handler]
 
-    # 确定日志文件路径
+    # Determine log file path
     if log_file_path:
         log_path = Path(log_file_path)
     else:
         log_path = Path("logs/funasr-api.log")
 
-    # 确保日志目录存在
+    # Ensure log directory exists
     log_dir = log_path.parent
     log_dir.mkdir(parents=True, exist_ok=True)
 
-    # 多 Worker 模式下，每个 Worker 使用独立的日志文件
+    # In multi-worker mode, each worker uses independent log files
     if workers > 1:
-        # 生成 worker 专属日志文件名: funasr-api.log -> funasr-api.worker-12345.log
+        # Generate worker-specific log filename: funasr-api.log -> funasr-api.worker-12345.log
         worker_log_path = log_dir / f"{log_path.stem}.{current_worker_id}{log_path.suffix}"
 
-        # Worker 专属日志文件
+        # Worker-specific log file
         worker_file_handler = logging.handlers.RotatingFileHandler(
             worker_log_path,
             maxBytes=max_file_size,
@@ -297,7 +297,7 @@ def setup_logging(
         worker_file_handler.setFormatter(formatter)
         handlers.append(worker_file_handler)
 
-        # 同时也写入主日志文件（汇总所有 Worker 的日志）
+        # Also write to main log file (aggregates all workers' logs)
         main_file_handler = logging.handlers.RotatingFileHandler(
             log_path,
             maxBytes=max_file_size,
@@ -307,7 +307,7 @@ def setup_logging(
         main_file_handler.setFormatter(formatter)
         handlers.append(main_file_handler)
     else:
-        # 单 Worker 模式，只写入主日志文件
+        # Single worker mode, only write to main log file
         file_handler = logging.handlers.RotatingFileHandler(
             log_path,
             maxBytes=max_file_size,
@@ -317,27 +317,26 @@ def setup_logging(
         file_handler.setFormatter(formatter)
         handlers.append(file_handler)
 
-    # 配置根日志记录器
+    # Configure root logger
     logging.basicConfig(
         level=getattr(logging, log_level.upper()),
         handlers=handlers,
-        force=True,  # 强制重新配置
+        force=True,  # Force reconfiguration
     )
 
-    # 设置第三方库的日志级别（由LOG_LEVEL控制）
+    # Set log level for third-party libraries (controlled by LOG_LEVEL)
     third_party_level = getattr(logging, log_level.upper())
     logging.getLogger("urllib3").setLevel(third_party_level)
     logging.getLogger("requests").setLevel(third_party_level)
     logging.getLogger("httpx").setLevel(third_party_level)
     logging.getLogger("httpcore").setLevel(third_party_level)
 
-    # 始终禁用噪音特别大的库
+    # Always disable particularly noisy libraries
     logging.getLogger("numba").setLevel(logging.WARNING)
     logging.getLogger("numba.core").setLevel(logging.WARNING)
     logging.getLogger("numba.core.ssa").setLevel(logging.WARNING)
 
-    # 多 Worker 模式下记录启动日志
+    # Log startup message in multi-worker mode
     if workers > 1 and worker_log_path:
         logger = logging.getLogger(__name__)
-        logger.info(f"Worker {current_worker_id} 日志系统已初始化，日志文件: {worker_log_path}")
-
+        logger.info(f"Worker {current_worker_id} logging system initialized, log file: {worker_log_path}")

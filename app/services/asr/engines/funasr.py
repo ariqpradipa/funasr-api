@@ -32,9 +32,9 @@ class FunASREngine(RealTimeASREngine):
         """Load the realtime Paraformer model."""
         try:
             if not self.realtime_model_path:
-                raise DefaultServerErrorException("未提供实时模型路径")
+                raise DefaultServerErrorException("No realtime model path provided")
             resolved_model_path = resolve_model_path(self.realtime_model_path)
-            logger.info(f"正在加载实时FunASR模型: {resolved_model_path}")
+            logger.info(f"Loading realtime FunASR model: {resolved_model_path}")
 
             model_kwargs = {
                 "model": resolved_model_path,
@@ -43,10 +43,10 @@ class FunASREngine(RealTimeASREngine):
             }
 
             self.realtime_model = AutoModel(**model_kwargs)
-            logger.info("实时FunASR模型加载成功（PUNC将按需使用全局实例）")
+            logger.info("Realtime FunASR model loaded successfully (PUNC will use global instance on demand)")
 
         except Exception as e:
-            raise DefaultServerErrorException(f"实时FunASR模型加载失败: {str(e)}")
+            raise DefaultServerErrorException(f"Realtime FunASR model load failed: {str(e)}")
 
     def _raise_offline_disabled(self) -> NoReturn:
         raise DefaultServerErrorException(self.OFFLINE_DISABLED_MESSAGE)
@@ -91,27 +91,27 @@ class FunASREngine(RealTimeASREngine):
         )
 
     def is_model_loaded(self) -> bool:
-        """检查模型是否已加载"""
+        """Check if model is loaded."""
         return self.realtime_model is not None
 
     @property
     def device(self) -> str:
-        """获取设备信息"""
+        """Get device information."""
         return self._device
 
     @property
     def model_id(self) -> str:
-        """获取模型ID"""
+        """Get model ID."""
         return "paraformer-realtime"
 
 
-# 自动注册 FunASR 引擎（由 manager.py 显式触发）
+# Auto-register FunASR engine (explicitly triggered by manager.py)
 def _register_funasr_engine(register_func, _declared_entry_cls):
-    """注册 FunASR 引擎到引擎注册表
-
+    """Register FunASR engine to engine registry.
+    
     Args:
-        register_func: register_engine 函数
-        declared_entry_cls: DeclaredEntryConfig 类
+        register_func: register_engine function
+        declared_entry_cls: DeclaredEntryConfig class
     """
     from app.core.config import settings
 

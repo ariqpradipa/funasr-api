@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-音频分割模块
-基于 VAD 的智能音频分割，支持长音频分段识别
+Audio Splitting Module
+VAD-based intelligent audio segmentation with long audio support
 """
 
 import logging
@@ -21,55 +21,55 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class AudioSegment:
-    """音频片段信息"""
+    """Audio segment information"""
 
-    start_ms: int  # 开始时间（毫秒）
-    end_ms: int  # 结束时间（毫秒）
-    audio_data: Optional[np.ndarray] = None  # 音频数据
-    temp_file: Optional[str] = None  # 临时文件路径
-    speaker_id: Optional[str] = None  # 说话人ID（多说话人模式）
+    start_ms: int  # Start time (milliseconds)
+    end_ms: int  # End time (milliseconds)
+    audio_data: Optional[np.ndarray] = None  # Audio data
+    temp_file: Optional[str] = None  # Temporary file path
+    speaker_id: Optional[str] = None  # Speaker ID (multi-speaker mode)
 
     @property
     def start_sec(self) -> float:
-        """开始时间（秒）"""
+        """Start time (seconds)"""
         return self.start_ms / 1000.0
 
     @property
     def end_sec(self) -> float:
-        """结束时间（秒）"""
+        """End time (seconds)"""
         return self.end_ms / 1000.0
 
     @property
     def duration_ms(self) -> int:
-        """时长（毫秒）"""
+        """Duration (milliseconds)"""
         return self.end_ms - self.start_ms
 
     @property
     def duration_sec(self) -> float:
-        """时长（秒）"""
+        """Duration (seconds)"""
         return self.duration_ms / 1000.0
 
 
 class AudioSplitter:
-    """音频分割器
+    """Audio Splitter
 
-    使用 VAD 模型检测语音边界，智能分割长音频
+    Uses VAD model to detect speech boundaries, intelligently split long audio
     """
 
-    # 默认配置
-    DEFAULT_MIN_SEGMENT_SEC = 1.0  # 每段最小时长（秒）
-    DEFAULT_SAMPLE_RATE = 16000  # 默认采样率
+    # Default configuration
+    DEFAULT_MIN_SEGMENT_SEC = 1.0  # Minimum segment duration (seconds)
+    DEFAULT_SAMPLE_RATE = 16000  # Default sample rate
 
     def __init__(
         self,
         min_segment_sec: float = DEFAULT_MIN_SEGMENT_SEC,
         device: str = "auto",
     ):
-        """初始化音频分割器
+        """Initialize audio splitter
 
         Args:
-            min_segment_sec: 每段最小时长（秒）
-            device: 计算设备（"cuda", "cpu", "auto"）
+            min_segment_sec: Minimum segment duration (seconds)
+            device: Computing device ("cuda", "cpu", "auto")
         """
         split_trigger_sec = settings.MAX_SEGMENT_SEC
 
@@ -82,70 +82,70 @@ class AudioSplitter:
     def get_vad_segments(
         self, audio_path: str
     ) -> List[Tuple[int, int]]:
-        """使用 VAD 模型获取语音段
+        """Get speech segments using VAD model
 
         Args:
-            audio_path: 音频文件路径
+            audio_path: Audio file path
 
         Returns:
-            语音段列表，每个元素为 (start_ms, end_ms)
+            List of speech segments, each element is (start_ms, end_ms)
         """
         try:
             from ..services.asr.engines import get_global_vad_model
 
-            logger.info("开始 VAD 语音段检测...")
+            logger.info("Starting VAD speech segment detection...")
             vad_model = get_global_vad_model(self.device)
             if vad_model is None:
-                raise DefaultServerErrorException("VAD 模型未加载")
+                raise DefaultServerErrorException("VAD model not loaded")
 
-            # 调用 VAD 模型
+            # Call VAD model
             result = vad_model.generate(input=audio_path, cache={})
 
             if not result or len(result) == 0:
-                logger.warning("VAD 未检测到语音段")
+                logger.warning("VAD detected no speech segments")
                 return []
 
-            # 解析 VAD 结果
-            # FunASR VAD 返回格式: [[start_ms, end_ms], [start_ms, end_ms], ...]
+            # Parse VAD results
+            # FunASR VAD return format: [[start_ms, end_ms], [start_ms, end_ms], ...]
             vad_segments = result[0].get("value", [])
 
             if not vad_segments:
-                logger.warning("VAD 结果为空")
+                logger.warning("VAD result is empty")
                 return []
 
-            logger.info(f"VAD 检测到 {len(vad_segments)} 个语音段")
+            logger.info(f"VAD detected {len(vad_segments)} speech segments")
             logger.info(
-                "开始按 VAD 边界重分段 "
+                "Starting to re-segment by VAD boundaries "
                 f"(split_trigger={self.split_trigger_sec}s, min_segment={self.min_segment_sec}s)..."
             )
             return [(int(seg[0]), int(seg[1])) for seg in vad_segments]
 
         except Exception as e:
-            logger.error(f"VAD 检测失败: {e}")
-            raise DefaultServerErrorException(f"VAD 检测失败: {str(e)}")
+            logger.error(f"VAD detection failed: {e}")
+            raise DefaultServerErrorException(f"VAD detection failed: {str(e)}")
 
     def merge_segments_greedy(
         self, vad_segments: List[Tuple[int, int]], total_duration_ms: int
     ) -> List[Tuple[int, int]]:
-        """按 VAD 结果重分段
+        """Re-segment based on VAD results
 
-        策略：
-        1. 默认保留 VAD 原始边界，避免将整段连续语音合并成超长片段
-        2. 仅对短片段（< min_segment_ms）做邻段合并
-        3. 对重叠片段进行边界修正，避免重复音频
+        Strategy:
+        1. Preserve VAD original boundaries by default, avoid merging continuous speech into ultra-long segments
+        2. Only merge adjacent segments for short segments (< min_segment_ms)
+        3. Fix overlapping segments to avoid duplicate audio
 
         Args:
-            vad_segments: VAD 检测到的语音段列表 [(start_ms, end_ms), ...]
-            total_duration_ms: 音频总时长（毫秒）
+            vad_segments: List of VAD detected speech segments [(start_ms, end_ms), ...]
+            total_duration_ms: Total audio duration (milliseconds)
 
         Returns:
-            合并后的段列表 [(start_ms, end_ms), ...]
+            Merged segment list [(start_ms, end_ms), ...]
         """
         if not vad_segments:
-            # 没有 VAD 段，返回整个音频（按最大时长切分）
+            # No VAD segments, return entire audio (split by max duration)
             return self._split_by_fixed_duration(total_duration_ms)
 
-        # 按时间排序并修正边界（防止越界、重叠）
+        # Sort by time and fix boundaries (prevent overflow, overlap)
         sorted_vad = sorted(vad_segments, key=lambda x: x[0])
         normalized: List[Tuple[int, int]] = []
         for raw_start, raw_end in sorted_vad:
@@ -159,7 +159,7 @@ class AudioSplitter:
                 continue
 
             last_end = normalized[-1][1]
-            # 有重叠时，优先保持边界，避免与上一段重复采样
+            # When overlapping, prioritize keeping boundaries to avoid duplicate sampling with previous segment
             if start_ms < last_end:
                 start_ms = last_end
 
@@ -171,7 +171,7 @@ class AudioSplitter:
 
         merged = list(normalized)
 
-        # 只处理短片段：与相邻片段合并（不基于静音间隙）
+        # Only process short segments: merge with adjacent segments (not based on silence gaps)
         idx = 0
         while idx < len(merged):
             start_ms, end_ms = merged[idx]
@@ -182,21 +182,21 @@ class AudioSplitter:
                 continue
 
             if idx == 0:
-                # 首段过短：并入后段
+                # First segment too short: merge with next
                 next_end = merged[idx + 1][1]
                 merged[idx + 1] = (start_ms, next_end)
                 del merged[idx]
                 continue
 
             if idx == len(merged) - 1:
-                # 尾段过短：并入前段
+                # Last segment too short: merge with previous
                 prev_start, _ = merged[idx - 1]
                 merged[idx - 1] = (prev_start, end_ms)
                 del merged[idx]
                 idx = max(0, idx - 1)
                 continue
 
-            # 中间短段：优先并入时长更短的一侧，避免单段过长
+            # Middle short segment: prioritize merging with side with shorter duration, avoid single segment too long
             prev_start = merged[idx - 1][0]
             next_end = merged[idx + 1][1]
             merged_with_prev_duration = end_ms - prev_start
@@ -213,13 +213,13 @@ class AudioSplitter:
         return merged
 
     def _split_by_fixed_duration(self, total_duration_ms: int) -> List[Tuple[int, int]]:
-        """按固定时长切分（无 VAD 时的 fallback）
+        """Split by fixed duration (fallback when no VAD)
 
         Args:
-            total_duration_ms: 音频总时长（毫秒）
+            total_duration_ms: Total audio duration (milliseconds)
 
         Returns:
-            切分后的段列表
+            List of split segments
         """
         segments = []
         current = 0
@@ -235,25 +235,25 @@ class AudioSplitter:
         audio_path: str,
         output_dir: Optional[str] = None,
     ) -> List[AudioSegment]:
-        """分割音频文件
+        """Split audio file
 
         Args:
-            audio_path: 音频文件路径
-            output_dir: 输出目录（可选，默认使用临时目录）
+            audio_path: Audio file path
+            output_dir: Output directory (optional, uses temporary directory by default)
 
         Returns:
-            音频片段列表
+            List of audio segments
         """
         try:
-            # 加载音频
+            # Load audio
             audio_data, sr = librosa.load(audio_path, sr=self.DEFAULT_SAMPLE_RATE)
             total_duration_ms = int(len(audio_data) / sr * 1000)
 
-            logger.info(f"音频总时长: {total_duration_ms / 1000:.2f}秒")
+            logger.info(f"Total audio duration: {total_duration_ms / 1000:.2f} seconds")
 
-            # 检查是否需要分割
+            # Check if splitting needed
             if total_duration_ms <= self.split_trigger_ms:
-                logger.info("音频时长在限制内，无需分割")
+                logger.info("Audio duration within limit, no splitting needed")
                 return [
                     AudioSegment(
                         start_ms=0,
@@ -263,28 +263,28 @@ class AudioSplitter:
                     )
                 ]
 
-            # 获取 VAD 段
+            # Get VAD segments
             vad_segments = self.get_vad_segments(audio_path)
 
-            # 贪婪合并
+            # Greedy merge
             merged_segments = self.merge_segments_greedy(vad_segments, total_duration_ms)
-            logger.info(f"重分段完成: 原始VAD={len(vad_segments)}, 输出={len(merged_segments)}")
+            logger.info(f"Re-segmentation complete: original VAD={len(vad_segments)}, output={len(merged_segments)}")
 
-            # 切分音频并保存到临时文件
-            logger.info("开始切分音频并保存临时文件...")
+            # Split audio and save to temporary files
+            logger.info("Starting to split audio and save temporary files...")
             output_dir = output_dir or settings.TEMP_DIR
             os.makedirs(output_dir, exist_ok=True)
 
             audio_segments = []
             for idx, (start_ms, end_ms) in enumerate(merged_segments):
-                # 计算采样点范围
+                # Calculate sample point range
                 start_sample = int(start_ms / 1000 * sr)
                 end_sample = int(end_ms / 1000 * sr)
 
-                # 提取音频片段
+                # Extract audio segment
                 segment_data = audio_data[start_sample:end_sample]
 
-                # 保存到临时文件
+                # Save to temporary file
                 temp_file = tempfile.NamedTemporaryFile(
                     delete=False,
                     suffix=".wav",
@@ -305,45 +305,45 @@ class AudioSplitter:
                 audio_segments.append(segment)
 
                 logger.debug(
-                    f"分段 {idx + 1}/{len(merged_segments)}: "
+                    f"Segment {idx + 1}/{len(merged_segments)}: "
                     f"{start_ms / 1000:.2f}s - {end_ms / 1000:.2f}s "
-                    f"(时长: {segment.duration_sec:.2f}s)"
+                    f"(duration: {segment.duration_sec:.2f}s)"
                 )
 
-            logger.info(f"音频切分完成，共 {len(audio_segments)} 个分段")
+            logger.info(f"Audio splitting complete, total {len(audio_segments)} segments")
             return audio_segments
 
         except Exception as e:
-            logger.error(f"音频分割失败: {e}")
-            raise DefaultServerErrorException(f"音频分割失败: {str(e)}")
+            logger.error(f"Audio splitting failed: {e}")
+            raise DefaultServerErrorException(f"Audio splitting failed: {str(e)}")
 
     @staticmethod
     def cleanup_segments(segments: List[AudioSegment]) -> None:
-        """清理临时文件
+        """Clean up temporary files
 
         Args:
-            segments: 音频片段列表
+            segments: List of audio segments
         """
         for segment in segments:
             if segment.temp_file and os.path.exists(segment.temp_file):
                 try:
                     os.remove(segment.temp_file)
                 except Exception as e:
-                    logger.warning(f"清理临时文件失败: {segment.temp_file}, {e}")
+                    logger.warning(f"Failed to clean up temporary file: {segment.temp_file}, {e}")
 
 
 def split_long_audio(
     audio_path: str,
     device: str = "auto",
 ) -> List[AudioSegment]:
-    """分割长音频的便捷函数
+    """Convenience function to split long audio
 
     Args:
-        audio_path: 音频文件路径
-        device: 计算设备
+        audio_path: Audio file path
+        device: Computing device
 
     Returns:
-        音频片段列表
+        List of audio segments
     """
     splitter = AudioSplitter(device=device)
     return splitter.split_audio_file(audio_path)

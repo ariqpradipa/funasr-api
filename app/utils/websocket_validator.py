@@ -1,40 +1,40 @@
 # -*- coding: utf-8 -*-
 """
-WebSocket 参数验证器
-安全修复：防止恶意参数导致资源耗尽
+WebSocket Parameter Validator
+Security fix: prevent malicious parameters from causing resource exhaustion
 """
 
 from typing import Any, Dict
 from ..core.exceptions import InvalidParameterException
 
 
-# Web Socket 参数安全范围
+# WebSocket Parameter Safety Ranges
 WS_PARAM_LIMITS = {
-    # 采样率（Hz）
+    # Sample Rate (Hz)
     "sample_rate": {
         "min": 8000,
         "max": 48000,
         "allowed": [8000, 16000, 22050, 24000, 32000, 44100, 48000],
     },
-    # 分块大小（秒）
+    # Chunk Size (seconds)
     "chunk_size_sec": {
         "min": 0.1,
         "max": 10.0,
         "default": 2.0,
     },
-    # 未固定块数
+    # Unfixed Chunk Count
     "unfixed_chunk_num": {
         "min": 1,
         "max": 10,
         "default": 2,
     },
-    # 未固定 token 数
+    # Unfixed Token Count
     "unfixed_token_num": {
         "min": 1,
         "max": 50,
         "default": 5,
     },
-    # 最大句子静音（毫秒）
+    # Max Sentence Silence (milliseconds)
     "max_sentence_silence": {
         "min": 100,
         "max": 3000,
@@ -42,7 +42,7 @@ WS_PARAM_LIMITS = {
     },
 }
 
-# 支持的音频格式
+# Supported audio formats
 ALLOWED_FORMATS = {"pcm", "wav"}
 
 
@@ -51,25 +51,25 @@ def validate_websocket_param(
     value: Any,
     param_type: type = float,
 ) -> Any:
-    """验证 WebSocket 参数是否在安全范围内
+    """Validate WebSocket parameter is within safe range
     
     Args:
-        param_name: 参数名称
-        value: 参数值
-        param_type: 期望的参数类型
+        param_name: Parameter name
+        value: Parameter value
+        param_type: Expected parameter type
         
     Returns:
-        验证并转换后的参数值
+        Validated and converted parameter value
         
     Raises:
-        InvalidParameterException: 参数超出安全范围
+        InvalidParameterException: Parameter out of safe range
     """
     if param_name not in WS_PARAM_LIMITS:
-        raise InvalidParameterException(f"未知参数：{param_name}")
+        raise InvalidParameterException(f"Unknown parameter: {param_name}")
     
     limits = WS_PARAM_LIMITS[param_name]
     
-    # 类型转换
+    # Type conversion
     try:
         if value is None:
             value = limits.get("default")
@@ -79,36 +79,36 @@ def validate_websocket_param(
         elif param_type == int:
             value = int(value)
     except (ValueError, TypeError):
-        raise InvalidParameterException(f"{param_name} 必须是数字类型")
+        raise InvalidParameterException(f"{param_name} must be numeric type")
     
-    # 范围检查
+    # Range check
     min_val = limits.get("min")
     max_val = limits.get("max")
     
     if min_val is not None and value < min_val:
-        raise InvalidParameterException(f"{param_name} 不能小于 {min_val}")
+        raise InvalidParameterException(f"{param_name} cannot be less than {min_val}")
     
     if max_val is not None and value > max_val:
-        raise InvalidParameterException(f"{param_name} 不能大于 {max_val}")
+        raise InvalidParameterException(f"{param_name} cannot be greater than {max_val}")
     
-    # 允许值检查（如果有）
+    # Allowed value check (if present)
     if "allowed" in limits and value not in limits["allowed"]:
-        raise InvalidParameterException(f"{param_name} 不支持的值：{value}。允许：{limits['allowed']}")
+        raise InvalidParameterException(f"{param_name} unsupported value: {value}. Allowed: {limits['allowed']}")
     
     return value
 
 
 def validate_websocket_audio_format(format_str: str) -> str:
-    """验证音频格式
+    """Validate audio format
     
     Args:
-        format_str: 格式字符串
+        format_str: Format string
         
     Returns:
-        验证后的格式（小写）
+        Validated format (lowercase)
         
     Raises:
-        InvalidParameterException: 不支持的格式
+        InvalidParameterException: Unsupported format
     """
     if not format_str:
         return "pcm"
@@ -116,68 +116,68 @@ def validate_websocket_audio_format(format_str: str) -> str:
     format_lower = format_str.lower()
     
     if format_lower not in ALLOWED_FORMATS:
-        raise InvalidParameterException(f"不支持的音频格式：{format_str}。允许：{list(ALLOWED_FORMATS)}")
+        raise InvalidParameterException(f"Unsupported audio format: {format_str}. Allowed: {list(ALLOWED_FORMATS)}")
     
     return format_lower
 
 
 def validate_start_transcription_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """验证 WebSocket StartTranscription 消息的 payload
+    """Validate WebSocket StartTranscription message payload
     
     Args:
-        payload: payload 字典
+        payload: payload dictionary
         
     Returns:
-        验证后的 payload
+        Validated payload
         
     Raises:
-        InvalidParameterException: 参数验证失败
+        InvalidParameterException: Parameter validation failed
     """
     validated = {}
     
-    # 验证音频格式
+    # Validate audio format
     validated["format"] = validate_websocket_audio_format(payload.get("format", "pcm"))
     
-    # 验证采样率
+    # Validate sample rate
     validated["sample_rate"] = int(validate_websocket_param(
         "sample_rate",
         payload.get("sample_rate", 16000),
         param_type=int
     ))
     
-    # 验证分块大小
+    # Validate chunk size
     validated["chunk_size_sec"] = validate_websocket_param(
         "chunk_size_sec",
         payload.get("chunk_size_sec", 2.0),
         param_type=float
     )
     
-    # 验证未固定块数
+    # Validate unfixed chunk count
     validated["unfixed_chunk_num"] = validate_websocket_param(
         "unfixed_chunk_num",
         payload.get("unfixed_chunk_num", 2),
         param_type=int
     )
     
-    # 验证未固定 token 数
+    # Validate unfixed token count
     validated["unfixed_token_num"] = validate_websocket_param(
         "unfixed_token_num",
         payload.get("unfixed_token_num", 5),
         param_type=int
     )
     
-    # 验证最大句子静音
+    # Validate max sentence silence
     validated["max_sentence_silence"] = validate_websocket_param(
         "max_sentence_silence",
         payload.get("max_sentence_silence", 800),
         param_type=int
     )
     
-    # 其他参数（语言、上下文等）直接使用用户提供的值
+    # Other parameters (language, context, etc.) use user-provided values directly
     validated["language"] = payload.get("language")
     validated["context"] = payload.get("context", "")
     
-    # 功能开关（布尔值）
+    # Feature switches (boolean)
     for feature in ["enable_intermediate_result", "enable_punctuation_prediction", "enable_inverse_text_normalization"]:
         val = payload.get(feature, True)
         validated[feature] = bool(val) if val is not None else True

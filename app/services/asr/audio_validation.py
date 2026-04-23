@@ -43,7 +43,7 @@ def validate_audio_format(format_value: Optional[str]) -> str:
     normalized = format_value.lower()
     if normalized not in SUPPORTED_AUDIO_FORMATS:
         raise InvalidParameterException(
-            f"不支持的音频格式: {format_value}。支持的格式: {', '.join(SUPPORTED_AUDIO_FORMATS)}"
+            f"Unsupported audio format: {format_value}. Supported formats: {', '.join(SUPPORTED_AUDIO_FORMATS)}"
         )
     return normalized
 
@@ -55,7 +55,7 @@ def validate_sample_rate(rate: Optional[int]) -> int:
 
     if rate not in SUPPORTED_SAMPLE_RATES:
         raise InvalidParameterException(
-            f"不支持的采样率: {rate}。支持的采样率: {', '.join(map(str, SUPPORTED_SAMPLE_RATES))}"
+            f"Unsupported sample rate: {rate}. Supported sample rates: {', '.join(map(str, SUPPORTED_SAMPLE_RATES))}"
         )
     return rate
 
@@ -65,7 +65,29 @@ def validate_audio_size(size_bytes: int, max_size: int, task_id: str = "") -> No
     if size_bytes > max_size:
         max_mb = max_size // 1024 // 1024
         raise InvalidParameterException(
-            f"音频文件过大，最大支持 {max_mb}MB", task_id=task_id
+            f"Audio file too large, maximum supported {max_mb}MB", task_id=task_id
+        )
+    return normalized
+
+
+def validate_sample_rate(rate: Optional[int]) -> int:
+    """Validate input sample rate."""
+    if not rate:
+        return 16000
+
+    if rate not in SUPPORTED_SAMPLE_RATES:
+        raise InvalidParameterException(
+            f"Unsupported sample rate: {rate}. Supported sample rates: {', '.join(map(str, SUPPORTED_SAMPLE_RATES))}"
+        )
+    return rate
+
+
+def validate_audio_size(size_bytes: int, max_size: int, task_id: str = "") -> None:
+    """Validate uploaded audio size."""
+    if size_bytes > max_size:
+        max_mb = max_size // 1024 // 1024
+        raise InvalidParameterException(
+            f"Audio file too large, maximum supported {max_mb}MB", task_id=task_id
         )
 
 

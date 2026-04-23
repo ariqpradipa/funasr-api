@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-异步执行器模块
+Async Executor Module
 
-用于将同步的模型推理调用放入线程池执行，避免阻塞事件循环，
-实现真正的多路并发处理。
+Used to execute synchronous model inference calls in a thread pool to avoid blocking the event loop,
+achieving true multi-concurrent processing.
 
-设计要点：
-1. 使用 ThreadPoolExecutor 而非 ProcessPoolExecutor
-   - 模型已加载在内存中，进程间无法共享
-   - GPU操作会自动释放GIL，线程池足以实现并发
+Design points:
+1. Use ThreadPoolExecutor instead of ProcessPoolExecutor
+   - Models are already loaded in memory, cannot be shared between processes
+   - GPU operations automatically release GIL, thread pool is sufficient for concurrency
 
-2. 对于流式生成器，使用 asyncio.Queue 实现异步迭代
+2. For streaming generators, use asyncio.Queue for async iteration
 
-3. 线程池大小根据使用场景配置：
-   - CPU推理：受GIL限制，多线程并发收益有限，但可以让I/O不阻塞
-   - GPU推理：CUDA操作释放GIL，可以实现真正并发
+3. Thread pool size is configured based on usage scenario:
+   - CPU inference: Limited by GIL, multi-threading has limited benefits, but can prevent I/O blocking
+   - GPU inference: CUDA operations release GIL, can achieve true concurrency
 """
 
 import os
@@ -26,11 +26,11 @@ from functools import partial
 
 logger = logging.getLogger(__name__)
 
-# 类型变量
+# Type variables
 T = TypeVar("T")
 
-# 全局线程池执行器
-# 默认线程数：max(4, CPU核心数)，可通过环境变量覆盖
+# Global thread pool executor
+# Default thread count: max(4, CPU cores), can be overridden via environment variable
 _DEFAULT_WORKERS = max(4, os.cpu_count() or 4)
 _MAX_WORKERS = int(os.getenv("INFERENCE_THREAD_POOL_SIZE", str(_DEFAULT_WORKERS)))
 
@@ -38,37 +38,37 @@ _executor: Optional[ThreadPoolExecutor] = None
 
 
 def get_executor() -> ThreadPoolExecutor:
-    """获取全局线程池执行器（懒加载）"""
+    """Get global thread pool executor (lazy loading)"""
     global _executor
     if _executor is None:
         _executor = ThreadPoolExecutor(
             max_workers=_MAX_WORKERS,
             thread_name_prefix="inference_worker"
         )
-        logger.info(f"推理线程池已创建，最大工作线程数: {_MAX_WORKERS}")
+        logger.info(f"Inference thread pool created, max workers: {_MAX_WORKERS}")
     return _executor
 
 
 def shutdown_executor():
-    """关闭线程池执行器"""
+    """Shutdown thread pool executor"""
     global _executor
     if _executor is not None:
         _executor.shutdown(wait=True)
         _executor = None
-        logger.info("推理线程池已关闭")
+        logger.info("Inference thread pool shutdown")
 
 
 async def run_sync(func: Callable[..., T], *args, **kwargs) -> T:
     """
-    在线程池中执行同步函数，不阻塞事件循环
+    Execute synchronous function in thread pool without blocking event loop
 
     Args:
-        func: 同步函数
-        *args: 位置参数
-        **kwargs: 关键字参数
+        func: Synchronous function
+        *args: Positional arguments
+        **kwargs: Keyword arguments
 
     Returns:
-        函数返回值
+        Function return value
 
     Example:
         result = await run_sync(model.generate, input=audio_array, cache=cache)
@@ -76,7 +76,7 @@ async def run_sync(func: Callable[..., T], *args, **kwargs) -> T:
     loop = asyncio.get_running_loop()
     executor = get_executor()
 
-    # 使用 partial 绑定参数
+    # Use partial to bind arguments
     if kwargs:
         func_with_args = partial(func, *args, **kwargs)
     else:
@@ -91,17 +91,17 @@ async def run_sync_generator(
     **kwargs
 ) -> AsyncGenerator[T, None]:
     """
-    将同步生成器转换为异步生成器，在线程池中执行
+    Convert synchronous generator to async generator, execute in thread pool
 
-    用于流式处理等需要逐步产出结果的场景。
+    Used for scenarios requiring progressive output like streaming processing.
 
     Args:
-        generator_func: 返回生成器的同步函数
-        *args: 位置参数
-        **kwargs: 关键字参数
+        generator_func: Synchronous function that returns a generator
+        *args: Positional arguments
+        **kwargs: Keyword arguments
 
     Yields:
-        生成器的每个产出值
+        Each yielded value from the generator
 
     Example:
         async for chunk in run_sync_generator(model.inference_sft, text, voice, stream=True):
@@ -111,25 +111,25 @@ async def run_sync_generator(
     executor = get_executor()
     queue: asyncio.Queue = asyncio.Queue()
 
-    # 标记生成器结束的哨兵值
+    # Sentinel value to mark generator end
     _SENTINEL = object()
 
     def producer():
-        """在线程中运行生成器，将结果放入队列"""
+        """Run generator in thread, put results into queue"""
         try:
             gen = generator_func(*args, **kwargs)
             for item in gen:
-                # 使用 call_soon_threadsafe 安全地将结果放入队列
+                # Use call_soon_threadsafe to safely put results into queue
                 loop.call_soon_threadsafe(queue.put_nowait, item)
         except BaseException as e:
-            # 发生异常时，记录日志并将异常放入队列
-            logger.error(f"生成器执行异常: {type(e).__name__}: {e}")
+            # On exception, log and put exception into queue
+            logger.error(f"Generator execution error: {type(e).__name__}: {e}")
             loop.call_soon_threadsafe(queue.put_nowait, e)
         finally:
-            # 发送结束标记
+            # Send end marker
             loop.call_soon_threadsafe(queue.put_nowait, _SENTINEL)
 
-    # 在线程池中启动生产者
+    # Start producer in thread pool
     future = executor.submit(producer)
 
     try:
@@ -139,28 +139,28 @@ async def run_sync_generator(
             if item is _SENTINEL:
                 break
 
-            # 使用 BaseException 捕获所有异常类型（包括 KeyboardInterrupt 等）
+            # Use BaseException to catch all exception types (including KeyboardInterrupt, etc.)
             if isinstance(item, BaseException):
                 raise item
 
             yield item
     finally:
-        # 确保检查线程是否有未捕获的异常
+        # Ensure checking for uncaught exceptions in thread
         if future.done():
             try:
-                # 如果线程已完成，检查是否有异常
+                # If thread completed, check for exceptions
                 future.result()
             except Exception as e:
-                logger.error(f"生成器线程异常: {type(e).__name__}: {e}")
+                logger.error(f"Generator thread error: {type(e).__name__}: {e}")
         elif not future.cancelled():
             future.cancel()
 
 
 class AsyncInferenceWrapper:
     """
-    异步推理包装器
+    Async inference wrapper
 
-    将同步的模型推理方法包装为异步方法，方便复用。
+    Wraps synchronous model inference methods as async methods for easy reuse.
 
     Example:
         wrapper = AsyncInferenceWrapper(asr_engine.realtime_model)
@@ -171,15 +171,15 @@ class AsyncInferenceWrapper:
         self._model = model
 
     async def generate(self, *args, **kwargs):
-        """异步调用模型的 generate 方法"""
+        """Async call to model's generate method"""
         return await run_sync(self._model.generate, *args, **kwargs)
 
     async def inference_sft(self, *args, **kwargs):
-        """异步流式调用模型的 inference_sft 方法"""
+        """Async streaming call to model's inference_sft method"""
         async for item in run_sync_generator(self._model.inference_sft, *args, **kwargs):
             yield item
 
     async def inference_zero_shot(self, *args, **kwargs):
-        """异步流式调用模型的 inference_zero_shot 方法"""
+        """Async streaming call to model's inference_zero_shot method"""
         async for item in run_sync_generator(self._model.inference_zero_shot, *args, **kwargs):
             yield item

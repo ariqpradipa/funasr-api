@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-ASR引擎模块
-支持多种ASR引擎实现
+ASR Engine Module
+Supports multiple ASR engine implementations
 """
 
-# 基础类和数据类
+# Base classes and data classes
 from .base import (
     BaseASREngine,
     RealTimeASREngine,
@@ -15,10 +15,10 @@ from .base import (
     ASRRawResult,
 )
 
-# FunASR引擎
+# FunASR Engine
 from .funasr import FunASREngine
 
-# 全局模型管理
+# Global model management
 from .global_models import (
     get_global_vad_model,
     get_global_punc_model,
@@ -28,18 +28,18 @@ from .global_models import (
 )
 
 __all__ = [
-    # 基础类
+    # Base classes
     "BaseASREngine",
     "RealTimeASREngine",
     "ModelType",
-    # 数据类
+    # Data classes
     "WordToken",
     "ASRSegmentResult",
     "ASRFullResult",
     "ASRRawResult",
-    # 引擎实现
+    # Engine implementations
     "FunASREngine",
-    # 全局模型管理
+    # Global model management
     "get_global_vad_model",
     "get_global_punc_model",
     "get_global_punc_realtime_model",

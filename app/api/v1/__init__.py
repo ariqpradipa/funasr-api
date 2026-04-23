@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""API v1 版本路由"""
+"""API v1 version routing"""
 
 from fastapi import APIRouter
 from .asr import router as asr_router
@@ -9,14 +9,14 @@ from .secure_files import router as secure_files_router
 
 api_router = APIRouter()
 
-# 原有 API (阿里云兼容)
+# Legacy API (Alibaba Cloud compatible)
 api_router.include_router(asr_router)
 
-# WebSocket ASR 端点（包含阿里云协议和 Qwen3 流式协议）
+# WebSocket ASR endpoints (including Alibaba Cloud protocol and Qwen3 streaming protocol)
 api_router.include_router(websocket_asr_router)
 
-# OpenAI 兼容 API
+# OpenAI compatible API
 api_router.include_router(openai_router)
 
-# 安全文件访问端点（认证后可下载临时文件）
+# Secure file access endpoints (temporary files available for download after authentication)
 api_router.include_router(secure_files_router)

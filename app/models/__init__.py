@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
 """
-数据模型模块
-包含API的请求和响应模型定义
+Data Models Module
+Contains request and response model definitions for the API
 """

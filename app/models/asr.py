@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-ASR数据模型
-定义语音识别相关的请求和响应模型
+ASR Data Models
+
+Defines request and response models for speech recognition.
 """
 
 from typing import Optional, List, Union
@@ -15,74 +16,74 @@ from .common import (
 )
 
 
-# ============= 请求模型 =============
+# ============= Request Models =============
 
 
 class ASRQueryParams(BaseModel):
-    """ASR接口查询参数模型"""
+    """ASR query parameters model."""
 
-    # 1. 兼容参数
+    # 1. Compatibility parameter
     model_id: Optional[str] = Field(
         default=None,
-        description="兼容参数，将被忽略。离线路径固定使用服务当前启用的唯一 Qwen3-ASR 模型",
+        description="Compatibility parameter; ignored. The offline path uses the currently enabled Qwen3-ASR model.",
         max_length=64,
     )
 
-    # 2. 输入源
+    # 2. Input source
     audio_address: Optional[str] = Field(
         default=None,
-        description="音频文件下载链接（HTTP/HTTPS），格式自动识别",
+        description="Audio file download URL (HTTP/HTTPS). Format is auto-detected.",
         max_length=512,
     )
 
-    # 3. 音频属性
+    # 3. Audio properties
     sample_rate: Optional[SampleRate] = Field(
         default=SampleRate.RATE_16000,
-        description=f"音频采样率（Hz）。支持: {', '.join(map(str, SampleRate.get_enums()))}",
+        description=f"Audio sample rate (Hz). Supported: {', '.join(map(str, SampleRate.get_enums()))}",
     )
 
-    # 4. 功能开关
+    # 4. Feature toggles
     enable_speaker_diarization: Optional[bool] = Field(
         default=True,
-        description="是否启用说话人分离。启用后响应会包含 speaker_id",
+        description="Enable speaker diarization. When enabled, the response includes speaker_id.",
     )
 
     word_timestamps: Optional[bool] = Field(
         default=False,
-        description="是否返回字词级时间戳（默认关闭；Qwen CUDA vLLM / CPU Rust 会在启用时自动调用 forced aligner）",
+        description="Return word-level timestamps (default: off). Qwen CUDA vLLM / CPU Rust auto-invokes the forced aligner when enabled.",
     )
 
-    # 5. 增强选项
+    # 5. Enhancement options
     vocabulary_id: Optional[str] = Field(
         default=None,
-        description="热词字符串，格式：热词1 权重1 热词2 权重2（如：阿里巴巴 20 腾讯 15）",
+        description="Hotwords string. Format: word1 weight1 word2 weight2 (e.g. 'Alibaba 20 Tencent 15')",
         max_length=512,
     )
 
 
-# ============= 响应模型 =============
+# ============= Response Models =============
 
 
 class WordToken(BaseModel):
-    """字词级时间戳信息"""
+    """Word-level timestamp information."""
 
     text: str = Field(
         ...,
-        description="字词文本",
+        description="Word text",
     )
     start_time: float = Field(
         ...,
-        description="开始时间（秒）",
+        description="Start time (seconds)",
     )
     end_time: float = Field(
         ...,
-        description="结束时间（秒）",
+        description="End time (seconds)",
     )
 
     model_config = {
         "json_schema_extra": {
             "example": {
-                "text": "今",
+                "text": "To",
                 "start_time": 0.0,
                 "end_time": 0.15,
             }
@@ -91,39 +92,39 @@ class WordToken(BaseModel):
 
 
 class ASRSegment(BaseModel):
-    """ASR 识别分段结果"""
+    """ASR recognition segment result."""
 
     text: str = Field(
         ...,
-        description="该段识别文本",
+        description="Recognized text for this segment",
     )
     start_time: float = Field(
         ...,
-        description="段落开始时间（秒）",
+        description="Segment start time (seconds)",
     )
     end_time: float = Field(
         ...,
-        description="段落结束时间（秒）",
+        description="Segment end time (seconds)",
     )
     speaker_id: Optional[str] = Field(
         default=None,
-        description="说话人ID（如 说话人1），仅启用说话人分离时返回",
+        description="Speaker ID (e.g. Speaker1). Returned only when speaker diarization is enabled.",
     )
     word_tokens: Optional[List[WordToken]] = Field(
         default=None,
-        description="字词级时间戳（仅启用 word_timestamps 且模型支持时返回）",
+        description="Word-level timestamps. Returned only when word_timestamps is enabled and the model supports it.",
     )
 
     model_config = {
         "json_schema_extra": {
             "example": {
-                "text": "今天天气不错。",
+                "text": "Today",
                 "start_time": 0.0,
                 "end_time": 2.5,
-                "speaker_id": "说话人1",
+                "speaker_id": "Speaker1",
                 "word_tokens": [
-                    {"text": "今", "start_time": 0.0, "end_time": 0.15},
-                    {"text": "天", "start_time": 0.15, "end_time": 0.35},
+                    {"text": "To", "start_time": 0.0, "end_time": 0.15},
+                    {"text": "day", "start_time": 0.15, "end_time": 0.35},
                 ],
             }
         }
@@ -131,32 +132,32 @@ class ASRSegment(BaseModel):
 
 
 class ASRSuccessResponse(BaseResponse):
-    """ASR成功响应模型"""
+    """ASR success response model."""
 
     result: str = Field(
         ...,
-        description="识别结果文本（完整）",
+        description="Full recognition result text",
         max_length=100000,
     )
 
     segments: Optional[List[ASRSegment]] = Field(
         default=None,
-        description="分段识别结果（含时间戳），仅长音频分段识别时返回",
+        description="Segmented recognition results with timestamps. Returned for long-audio segmentation only.",
     )
 
     duration: Optional[float] = Field(
         default=None,
-        description="音频总时长（秒）",
+        description="Total audio duration (seconds)",
     )
 
     model_config = {
         "json_schema_extra": {
             "example": {
                 "task_id": "cf7b0c5339244ee29cd4e43fb97f1234",
-                "result": "今天天气不错。明天可能会下雨。",
+                "result": "The weather is nice today. It might rain tomorrow.",
                 "segments": [
-                    {"text": "今天天气不错。", "start_time": 0.0, "end_time": 2.5, "speaker_id": "说话人1"},
-                    {"text": "明天可能会下雨。", "start_time": 3.2, "end_time": 5.8, "speaker_id": "说话人2"},
+                    {"text": "The weather is nice today.", "start_time": 0.0, "end_time": 2.5, "speaker_id": "Speaker1"},
+                    {"text": "It might rain tomorrow.", "start_time": 3.2, "end_time": 5.8, "speaker_id": "Speaker2"},
                 ],
                 "duration": 5.8,
                 "status": 200,
@@ -167,9 +168,9 @@ class ASRSuccessResponse(BaseResponse):
 
 
 class ASRErrorResponse(ErrorResponse):
-    """ASR错误响应模型"""
+    """ASR error response model."""
 
-    result: str = Field(default="", description="识别结果（错误时为空）")
+    result: str = Field(default="", description="Recognition result (empty on error)")
 
     model_config = {
         "json_schema_extra": {
@@ -184,7 +185,7 @@ class ASRErrorResponse(ErrorResponse):
 
 
 class ASRHealthCheckResponse(HealthCheckResponse):
-    """ASR健康检查响应模型"""
+    """ASR health check response model."""
 
     model_config = {
         "protected_namespaces": (),
@@ -204,28 +205,28 @@ class ASRHealthCheckResponse(HealthCheckResponse):
         },
     }
 
-    model_loaded: bool = Field(..., description="模型是否已加载")
-    device: str = Field(..., description="推理设备")
-    loaded_models: Optional[List[str]] = Field(default=[], description="已加载的模型列表")
-    memory_usage: Optional[dict] = Field(default=None, description="内存使用情况")
+    model_loaded: bool = Field(..., description="Whether the model is loaded")
+    device: str = Field(..., description="Inference device")
+    loaded_models: Optional[List[str]] = Field(default=[], description="List of loaded models")
+    memory_usage: Optional[dict] = Field(default=None, description="Memory usage details")
 
 
-# ============= 模型相关 =============
+# ============= Model-Related =============
 
 
 class ASRDeclaredEntryInfo(BaseModel):
-    """声明式 ASR 条目信息，可表示离线模型或 realtime capability。"""
+    """Declared ASR entry info, representing an offline model or realtime capability."""
 
-    id: str = Field(..., description="模型id")
-    kind: str = Field(..., description="条目类型：model 或 capability")
-    name: str = Field(..., description="模型名称")
-    engine: str = Field(..., description="引擎类型")
-    description: str = Field(..., description="模型描述")
-    languages: List[str] = Field(..., description="支持的语言列表")
-    default: bool = Field(default=False, description="是否为默认模型")
-    supports_realtime: bool = Field(default=False, description="是否支持实时识别")
-    offline_model: Optional[dict] = Field(default=None, description="离线模型信息")
-    realtime_model: Optional[dict] = Field(default=None, description="实时模型信息")
+    id: str = Field(..., description="Model ID")
+    kind: str = Field(..., description="Entry type: model or capability")
+    name: str = Field(..., description="Model name")
+    engine: str = Field(..., description="Engine type")
+    description: str = Field(..., description="Model description")
+    languages: List[str] = Field(..., description="Supported language list")
+    default: bool = Field(default=False, description="Whether this is the default model")
+    supports_realtime: bool = Field(default=False, description="Whether realtime recognition is supported")
+    offline_model: Optional[dict] = Field(default=None, description="Offline model info")
+    realtime_model: Optional[dict] = Field(default=None, description="Realtime model info")
 
     model_config = {
         "json_schema_extra": {
@@ -234,7 +235,7 @@ class ASRDeclaredEntryInfo(BaseModel):
                 "kind": "model",
                 "name": "Qwen3-ASR-1.7B",
                 "engine": "qwen3",
-                "description": "多语言离线语音识别模型",
+                "description": "Multilingual offline speech recognition model",
                 "languages": ["zh", "en"],
                 "default": True,
                 "supports_realtime": True,
@@ -249,11 +250,11 @@ class ASRDeclaredEntryInfo(BaseModel):
 
 
 class ASRRuntimeInfo(BaseModel):
-    """运行时视角的模型加载状态。"""
+    """Runtime model loading status."""
 
-    loaded_model_ids: List[str] = Field(default_factory=list, description="当前已加载模型 ID 列表")
-    loaded_count: int = Field(..., description="已加载模型数量")
-    default_offline_model_id: Optional[str] = Field(default=None, description="当前默认离线模型 ID")
+    loaded_model_ids: List[str] = Field(default_factory=list, description="List of currently loaded model IDs")
+    loaded_count: int = Field(..., description="Number of loaded models")
+    default_offline_model_id: Optional[str] = Field(default=None, description="Current default offline model ID")
 
     model_config = {
         "json_schema_extra": {
@@ -267,11 +268,11 @@ class ASRRuntimeInfo(BaseModel):
 
 
 class ASRModelsResponse(BaseModel):
-    """ASR 模型列表响应，分离声明视角与运行时视角。"""
+    """ASR model list response, separating declared entries from runtime status."""
 
-    declared_entries: List[ASRDeclaredEntryInfo] = Field(..., description="声明的模型与 capability 列表")
-    declared_count: int = Field(..., description="声明条目总数")
-    runtime: ASRRuntimeInfo = Field(..., description="运行时加载状态")
+    declared_entries: List[ASRDeclaredEntryInfo] = Field(..., description="List of declared models and capabilities")
+    declared_count: int = Field(..., description="Total number of declared entries")
+    runtime: ASRRuntimeInfo = Field(..., description="Runtime loading status")
 
     model_config = {
         "json_schema_extra": {
@@ -282,7 +283,7 @@ class ASRModelsResponse(BaseModel):
                         "kind": "model",
                         "name": "Qwen3-ASR-1.7B",
                         "engine": "qwen3",
-                        "description": "多语言离线语音识别模型",
+                        "description": "Multilingual offline speech recognition model",
                         "languages": ["zh", "en"],
                         "default": True,
                         "supports_realtime": True,
@@ -297,7 +298,7 @@ class ASRModelsResponse(BaseModel):
                         "kind": "capability",
                         "name": "Paraformer Large",
                         "engine": "funasr",
-                        "description": "中文 WebSocket 实时识别能力",
+                        "description": "Chinese WebSocket realtime recognition capability",
                         "languages": ["zh"],
                         "default": False,
                         "supports_realtime": True,
@@ -319,6 +320,6 @@ class ASRModelsResponse(BaseModel):
     }
 
 
-# ============= 联合响应类型 =============
+# ============= Union Response Types =============
 
 ASRResponse = Union[ASRSuccessResponse, ASRErrorResponse]

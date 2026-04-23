@@ -1,31 +1,32 @@
 # -*- coding: utf-8 -*-
 """
-WebSocket ASR 服务 - 阿里云实时语音识别协议实现
+WebSocket ASR Service - Alibaba Cloud Real-time Speech Recognition Protocol Implementation
 
-本服务实现了阿里云WebSocket实时语音识别协议，使用FunASR开源模型替代阿里云官方API。
+This service implements the Alibaba Cloud WebSocket real-time speech recognition protocol,
+using FunASR open-source models as a replacement for the official Alibaba Cloud API.
 
-【重要限制】
-由于FunASR开源模型的能力限制，以下字段未实现:
-- words字段: 词级别的时间戳信息
-- confidence字段: 识别结果的置信度
+[Important Limitations]
+Due to limitations in FunASR open-source models, the following fields are not implemented:
+- words field: Word-level timestamp information
+- confidence field: Confidence scores for recognition results
 
-【VAD与句子边界检测机制】
-1. VAD机制: 完全依赖FunASR模型内置的VAD能力
-2. SentenceBegin触发: 首次收到非空识别结果时
-3. SentenceEnd触发:
-   - 连续N次收到空识别结果(基于max_sentence_silence参数)
-   - 接收到静音帧（仅在正在识别的句子过程中）
-   - 收到StopTranscription指令
-4. 中间结果去重: 自动去除FunASR流式识别中的重复文本
-5. 缓存刷新: 句子结束时强制flush模型缓存，确保获取完整内容
-6. TranscriptionResultChanged结果: 返回当前句子从开始到现在的累计完整文本（去重拼接后的结果）
+[VAD and Sentence Boundary Detection Mechanism]
+1. VAD mechanism: Relies entirely on FunASR model's built-in VAD capabilities
+2. SentenceBegin trigger: When first non-empty recognition result is received
+3. SentenceEnd trigger:
+   - N consecutive empty recognition results (based on max_sentence_silence parameter)
+   - Silence frame received (only during active sentence recognition)
+   - StopTranscription command received
+4. Intermediate result deduplication: Automatically removes duplicate text from FunASR streaming recognition
+5. Cache flush: Forces model cache flush on sentence end to ensure complete content retrieval
+6. TranscriptionResultChanged result: Returns cumulative complete text from sentence start to current position (deduplicated concatenation)
 
-【标点恢复机制】
-1. 流式识别中间结果：
-   - ASR_ENABLE_REALTIME_PUNC=True时，使用实时标点模型添加句内标点（逗号等）
-   - ASR_ENABLE_REALTIME_PUNC=False时（默认），中间结果不添加标点
-2. 句子结束时：始终使用离线标点模型对无标点文本添加完整标点（包括句末标点）
-3. 双轨处理：同时维护带标点版本（展示用）和无标点版本（最终标点恢复用）
+[Punctuation Restoration Mechanism]
+1. Streaming recognition intermediate results:
+   - When ASR_ENABLE_REALTIME_PUNC=True: Uses realtime punctuation model to add intra-sentence punctuation (commas, etc.)
+   - When ASR_ENABLE_REALTIME_PUNC=False (default): No punctuation added to intermediate results
+2. On sentence end: Always uses offline punctuation model to add complete punctuation (including sentence-final punctuation) to unpunctuated text
+3. Dual-track processing: Maintains both punctuated version (for display) and unpunctuated version (for final punctuation restoration)
 """
 
 import json
@@ -64,7 +65,7 @@ logger = logging.getLogger(__name__)
 
 
 class ConnectionState(IntEnum):
-    """连接状态"""
+    """Connection state"""
 
     READY = 1
     STARTED = 2
@@ -72,31 +73,31 @@ class ConnectionState(IntEnum):
 
 
 class AliyunWebSocketASRService:
-    """阿里云WebSocket实时ASR服务"""
+    """Alibaba Cloud WebSocket real-time ASR service"""
 
     def __init__(self):
         self.asr_engine = None
         self.engine_lease: Optional[RuntimeEngineLease] = None
 
     async def cleanup(self):
-        """清理资源"""
+        """Clean up resources"""
         try:
             if self.engine_lease is not None:
                 await self.engine_lease.close()
                 self.engine_lease = None
             if self.asr_engine is not None:
                 self.asr_engine = None
-                logger.info("WebSocket ASR引擎资源已清理")
+                logger.info("WebSocket ASR engine resources cleaned up")
         except Exception as e:
-            logger.warning(f"清理WebSocket ASR资源异常: {e}")
+            logger.warning(f"Exception cleaning up WebSocket ASR resources: {e}")
 
     def _ensure_asr_engine(self) -> "BaseASREngine":
-        """确保ASR引擎已加载"""
-        assert self.asr_engine is not None, "ASR引擎初始化失败"
+        """Ensure ASR engine is loaded"""
+        assert self.asr_engine is not None, "ASR engine initialization failed"
         return self.asr_engine
 
     async def handle_connection(self, websocket, task_id: str):
-        """处理WebSocket连接"""
+        """Handle WebSocket connection"""
         state = ConnectionState.READY
         session_id = f"session_{task_id}"
         transcription_params = None
@@ -109,10 +110,10 @@ class AliyunWebSocketASRService:
         sentence_texts = []
         sentence_texts_raw = []
         empty_result_count = 0
-        audio_buffer = np.array([], dtype=np.float32)  # 音频缓冲区，用于累积到完整chunk
-        max_buffer_size = settings.WS_MAX_BUFFER_SIZE  # 最大缓冲区大小（样本数）
+        audio_buffer = np.array([], dtype=np.float32)  # Audio buffer for accumulating complete chunks
+        max_buffer_size = settings.WS_MAX_BUFFER_SIZE  # Maximum buffer size (in samples)
 
-        logger.info(f"[{task_id}] WebSocket ASR连接开始")
+        logger.info(f"[{task_id}] WebSocket ASR connection started")
 
         try:
             result, message = validate_websocket_token(websocket, task_id)
@@ -123,8 +124,8 @@ class AliyunWebSocketASRService:
             self.engine_lease = await get_runtime_router().acquire_engine("paraformer-large")
             self.asr_engine = self.engine_lease.engine
             if not self.asr_engine.supports_realtime:
-                raise Exception("当前ASR引擎不支持实时识别")
-            logger.info("WebSocket ASR引擎: 使用 paraformer-large")
+                raise Exception("Current ASR engine does not support real-time recognition")
+            logger.info("WebSocket ASR engine: using paraformer-large")
 
             while True:
                 message = await websocket.receive()
@@ -133,7 +134,7 @@ class AliyunWebSocketASRService:
                     try:
                         data = json.loads(message["text"])
                         logger.debug(
-                            f"[{task_id}] 收到消息: {data.get('header', {}).get('name', '')}"
+                            f"[{task_id}] Received message: {data.get('header', {}).get('name', '')}"
                         )
 
                         header = data.get("header", {})
@@ -185,14 +186,14 @@ class AliyunWebSocketASRService:
                                     )
                                     continue
 
-                                # 确保 transcription_params 已设置
+                                # Ensure transcription_params is set
                                 if not transcription_params:
                                     await self._send_task_failed(
                                         websocket, task_id, "StartTranscription not received"
                                     )
                                     continue
 
-                                # 如果有未完成的句子，直接结束
+                                # If there's an incomplete sentence, end it directly
                                 if sentence_active and sentence_texts_raw:
                                     sentence_index += 1
                                     full_sentence_text = "".join(sentence_texts_raw)
@@ -220,7 +221,7 @@ class AliyunWebSocketASRService:
                                     websocket, task_id
                                 )
                                 state = ConnectionState.COMPLETED
-                                logger.info(f"[{task_id}] 识别完成")
+                                logger.info(f"[{task_id}] Recognition completed")
                                 break
                             else:
                                 await self._send_task_failed(
@@ -234,16 +235,16 @@ class AliyunWebSocketASRService:
                             )
 
                     except json.JSONDecodeError as e:
-                        logger.error(f"[{task_id}] JSON解析错误: {e}")
+                        logger.error(f"[{task_id}] JSON parse error: {e}")
                         await self._send_task_failed(
                             websocket, task_id, f"Message Not Json: {message}"
                         )
                     except WebSocketDisconnect:
-                        # 客户端断开，向外层抛出
-                        logger.debug(f"[{task_id}] 处理消息时检测到客户端断开")
+                        # Client disconnected, re-raise to outer handler
+                        logger.debug(f"[{task_id}] Client disconnected while processing message")
                         raise
                     except Exception as e:
-                        logger.error(f"[{task_id}] 处理消息异常: {e}")
+                        logger.error(f"[{task_id}] Message processing exception: {e}")
                         await self._send_task_failed(websocket, task_id, str(e))
                         break
 
@@ -258,74 +259,74 @@ class AliyunWebSocketASRService:
                             continue
 
                         try:
-                            # 将接收到的音频添加到缓冲区
+                            # Append received audio to buffer
                             audio_format = transcription_params.get("format", "pcm")
                             sample_rate = transcription_params.get("sample_rate", 16000)
                             incoming_audio = self._convert_audio_bytes_to_array(
                                 audio_bytes, audio_format, sample_rate, task_id
                             )
 
-                            # 检查缓冲区大小限制
+                            # Check buffer size limit
                             if len(audio_buffer) + len(incoming_audio) > max_buffer_size:
-                                # 缓冲区超过限制，丢弃旧数据（保留最近的音频）
+                                # Buffer exceeds limit, discard old data (keep most recent audio)
                                 excess_samples = len(audio_buffer) + len(incoming_audio) - max_buffer_size
                                 if excess_samples >= len(audio_buffer):
-                                    # 如果新数据已经超过限制，只保留最新的max_buffer_size样本
+                                    # New data already exceeds limit, keep only the latest max_buffer_size samples
                                     logger.warning(
-                                        f"[{task_id}] WebSocket音频缓冲区超过限制 ({max_buffer_size} samples)，"
-                                        f"丢弃所有旧数据"
+                                        f"[{task_id}] WebSocket audio buffer exceeded limit ({max_buffer_size} samples), "
+                                        f"discarding all old data"
                                     )
                                     audio_buffer = np.array([], dtype=np.float32)
                                 else:
-                                    # 丢弃旧数据，保留最近的音频
+                                    # Discard old data, keep most recent audio
                                     logger.warning(
-                                        f"[{task_id}] WebSocket音频缓冲区超过限制，丢弃 {excess_samples} samples 旧数据"
+                                        f"[{task_id}] WebSocket audio buffer exceeded limit, discarding {excess_samples} samples of old data"
                                     )
                                     audio_buffer = audio_buffer[excess_samples:]
 
                             audio_buffer = np.concatenate([audio_buffer, incoming_audio])
 
-                            # 采样打印：每10次打印一次，避免高频日志
+                            # Sampled logging: log every 10th message to avoid high-frequency logs
                             if hasattr(self, '_audio_receive_counter'):
                                 self._audio_receive_counter += 1
                             else:
                                 self._audio_receive_counter = 1
                             if self._audio_receive_counter % 10 == 1:
                                 logger.debug(
-                                    f"[{task_id}] 收到音频 {len(incoming_audio)} samples, "
-                                    f"缓冲区共 {len(audio_buffer)} samples"
+                                    f"[{task_id}] Received audio {len(incoming_audio)} samples, "
+                                    f"buffer total {len(audio_buffer)} samples"
                                 )
 
-                            # 定义标准chunk大小（支持多种，对应不同的chunk_stride）
-                            # 3840 samples = 240ms @ 16kHz (chunk_stride=4, 低延迟)
-                            # 9600 samples = 600ms @ 16kHz (chunk_stride=10, 高准确率)
+                            # Define standard chunk sizes (multiple values for different chunk_stride values)
+                            # 3840 samples = 240ms @ 16kHz (chunk_stride=4, low latency)
+                            # 9600 samples = 600ms @ 16kHz (chunk_stride=10, high accuracy)
                             standard_chunk_sizes = [3840, 9600]
 
-                            # 根据当前缓冲区大小选择最合适的chunk_size
-                            # 策略：选择能完整处理的最大chunk，减少缓冲区残留
+                            # Select the best-fitting chunk_size based on current buffer size
+                            # Strategy: choose the largest chunk that can be fully processed, minimizing buffer residue
                             selected_chunk_size = None
                             for chunk_size in sorted(standard_chunk_sizes, reverse=True):
                                 if len(audio_buffer) >= chunk_size:
                                     selected_chunk_size = chunk_size
                                     break
 
-                            # 如果缓冲区不足最小chunk，跳过本次处理（不打印日志，避免高频噪音）
+                            # If buffer is smaller than minimum chunk, skip processing (no log to avoid high-frequency noise)
                             if selected_chunk_size is None:
                                 continue
 
-                            # 处理缓冲区中所有完整的chunk
+                                # Process all complete chunks in the buffer
                             while len(audio_buffer) >= selected_chunk_size:
                                 chunk_start_time = audio_time
 
-                                # 提取标准大小的chunk
+                                # Extract standard-sized chunk
                                 audio_chunk = audio_buffer[:selected_chunk_size]
                                 audio_buffer = audio_buffer[selected_chunk_size:]
 
-                                # ========== 远场声音过滤 ==========
-                                # 动态阈值：句子活跃时降低阈值，避免句子中间音量波动导致丢帧
+                                # ========== Far-field voice filtering ==========
+                                # Dynamic threshold: lower threshold when sentence is active to avoid dropping frames due to mid-sentence volume fluctuation
                                 effective_rms_threshold = settings.ASR_NEARFIELD_RMS_THRESHOLD
                                 if sentence_active:
-                                    # 句子进行中，降低阈值容忍音量波动
+                                    # Sentence in progress, lower threshold to tolerate volume fluctuation
                                     effective_rms_threshold = settings.ASR_NEARFIELD_RMS_THRESHOLD * 0.6
 
                                 is_nearfield, filter_metrics = is_nearfield_voice(
@@ -335,39 +336,39 @@ class AliyunWebSocketASRService:
                                     enable_filter=settings.ASR_ENABLE_NEARFIELD_FILTER,
                                 )
 
-                                # 判断是否需要送入ASR处理
+                                # Determine whether to send audio to ASR processing
                                 if not is_nearfield:
-                                    # 远场声音：跳过ASR，但如果当前有活跃句子，需要继续计数以触发句子结束
+                                    # Far-field voice: skip ASR, but if there's an active sentence, continue counting to trigger sentence end
                                     if logger.isEnabledFor(logging.DEBUG):
                                         logger.debug(
-                                            f"[{task_id}] 远场声音已过滤 - "
-                                            f"RMS: {filter_metrics['rms_energy']:.6f} (阈值: {effective_rms_threshold:.6f})"
+                                            f"[{task_id}] Far-field voice filtered - "
+                                            f"RMS: {filter_metrics['rms_energy']:.6f} (threshold: {effective_rms_threshold:.6f})"
                                         )
 
-                                    # 更新音频时间
+                                    # Update audio time
                                     chunk_duration_ms = int(len(audio_chunk) / sample_rate * 1000)
                                     audio_time += chunk_duration_ms
 
-                                    # 如果当前有活跃句子，将远场音频视为空结果进行计数
+                                    # If there's an active sentence, treat far-field audio as empty result for counting
                                     if sentence_active:
                                         result_text = ""
                                         result_text_raw = ""
                                         is_sentence_end = False
                                         is_silence_frame = False
-                                        # 不跳过，继续后续的句子结束判断
+                                        # Do not skip, continue to subsequent sentence-end judgment
                                     else:
-                                        # 没有活跃句子，直接跳过
+                                        # No active sentence, skip directly
                                         continue
 
                                 else:
-                                    # 近场声音，正常送入ASR处理
+                                    # Near-field voice, send to ASR processing normally
                                     if logger.isEnabledFor(logging.DEBUG) and filter_metrics.get('enabled', True):
                                         logger.debug(
-                                            f"[{task_id}] 近场声音检测通过 - "
-                                            f"RMS: {filter_metrics['rms_energy']:.6f} (阈值: {effective_rms_threshold:.6f})"
+                                            f"[{task_id}] Near-field voice detection passed - "
+                                            f"RMS: {filter_metrics['rms_energy']:.6f} (threshold: {effective_rms_threshold:.6f})"
                                         )
 
-                                    # 将float32数组转换为PCM bytes (int16)
+                                    # Convert float32 array to PCM bytes (int16)
                                     audio_chunk_int16 = (audio_chunk * 32768.0).astype(np.int16)
                                     audio_bytes_chunk = audio_chunk_int16.tobytes()
 
@@ -386,7 +387,7 @@ class AliyunWebSocketASRService:
                                         task_id,
                                         is_final=False,
                                     )
-                                # ========== 远场过滤结束 ==========
+                                # ========== End far-field filtering ==========
 
                                 max_empty_count = max(
                                     3,
@@ -407,19 +408,19 @@ class AliyunWebSocketASRService:
                                     ):
                                         is_sentence_end = True
                                         logger.debug(
-                                            f"[{task_id}] 连续空结果，判断句子结束"
+                                            f"[{task_id}] Consecutive empty results, triggering sentence end"
                                         )
                                 else:
                                     empty_result_count = 0
 
-                                # 检测到静音帧且当前有正在识别的句子，触发SentenceEnd
+                                # Silence frame detected and sentence is active, trigger SentenceEnd
                                 if (
                                     is_silence_frame
                                     and sentence_active
                                     and sentence_texts_raw
                                 ):
                                     is_sentence_end = True
-                                    logger.debug(f"[{task_id}] 检测到静音帧，判断句子结束")
+                                    logger.debug(f"[{task_id}] Silence frame detected, triggering sentence end")
 
                                 if is_sentence_end and sentence_active:
                                     (
@@ -460,7 +461,7 @@ class AliyunWebSocketASRService:
                                         )
 
                                     logger.debug(
-                                        f"[{task_id}] 句子结束 #{sentence_index}: '{full_sentence_text}' "
+                                        f"[{task_id}] Sentence end #{sentence_index}: '{full_sentence_text}' "
                                         f"({sentence_duration}ms)"
                                     )
                                     await self._send_sentence_end(
@@ -502,7 +503,7 @@ class AliyunWebSocketASRService:
                                             sentence_texts_raw = [result_text_raw]
                                             empty_result_count = 0
                                             logger.debug(
-                                                f"[{task_id}] 句子开始 #{sentence_index + 1}"
+                                                f"[{task_id}] Sentence begin #{sentence_index + 1}"
                                             )
                                             await self._send_sentence_begin(
                                                 websocket,
@@ -514,7 +515,7 @@ class AliyunWebSocketASRService:
                                         if transcription_params.get(
                                             "enable_intermediate_result", True
                                         ):
-                                            # 发送当前句子的累计完整文本（去重拼接）
+                                            # Send current sentence's accumulated complete text (deduplicated concatenation)
                                             accumulated_text = "".join(sentence_texts)
                                             await self._send_transcription_result_changed(
                                                 websocket,
@@ -525,11 +526,11 @@ class AliyunWebSocketASRService:
                                             )
 
                         except WebSocketDisconnect:
-                            # 客户端断开，向外层抛出
-                            logger.debug(f"[{task_id}] 音频处理时检测到客户端断开")
+                            # Client disconnected, re-raise to outer handler
+                            logger.debug(f"[{task_id}] Client disconnected during audio processing")
                             raise
                         except Exception as e:
-                            logger.error(f"[{task_id}] 音频处理异常: {e}")
+                            logger.error(f"[{task_id}] Audio processing exception: {e}")
                             await self._send_task_failed(
                                 websocket, task_id, f"Audio processing failed: {str(e)}"
                             )
@@ -539,25 +540,25 @@ class AliyunWebSocketASRService:
                         )
 
         except WebSocketDisconnect:
-            logger.warning(f"[{task_id}] 客户端主动断开WebSocket连接")
+            logger.warning(f"[{task_id}] Client actively disconnected WebSocket connection")
         except Exception as e:
-            # 检查是否是WebSocket连接相关的异常
+            # Check if this is a WebSocket connection-related exception
             error_msg = str(e)
             if (
                 "Cannot call \"receive\" once a disconnect message has been received" in error_msg
                 or "WebSocket is not connected" in error_msg
                 or "Need to call \"accept\" first" in error_msg
             ):
-                logger.warning(f"[{task_id}] WebSocket连接已断开: {e}")
+                logger.warning(f"[{task_id}] WebSocket connection already disconnected: {e}")
             else:
-                logger.error(f"[{task_id}] WebSocket ASR连接处理异常: {e}")
+                logger.error(f"[{task_id}] WebSocket ASR connection processing exception: {e}")
                 try:
                     await self._send_task_failed(websocket, task_id, str(e))
                 except:
                     pass
 
     def _parse_start_transcription(self, data: dict, task_id: str) -> Optional[dict]:
-        """解析StartTranscription消息参数"""
+        """Parse StartTranscription message parameters"""
         try:
             payload = data.get("payload", {})
 
@@ -577,32 +578,32 @@ class AliyunWebSocketASRService:
                 "enable_words": payload.get("enable_words", False),
             }
 
-            logger.info(f"[{task_id}] StartTranscription参数解析成功: {params}")
+            logger.info(f"[{task_id}] StartTranscription parameters parsed successfully: {params}")
             return params
 
         except Exception as e:
-            logger.error(f"[{task_id}] 解析StartTranscription失败: {e}")
+            logger.error(f"[{task_id}] Failed to parse StartTranscription: {e}")
             return None
 
     def _is_silence_frame(
         self, audio_array: np.ndarray, threshold: float = 0.001
     ) -> bool:
-        """检测音频帧是否为静音（优化版）
+        """Detect whether an audio frame is silence (optimized version)
 
         Args:
-            audio_array: 音频数据数组（float32，范围-1.0到1.0）
-            threshold: 静音阈值，低于此值视为静音
+            audio_array: Audio data array (float32, range -1.0 to 1.0)
+            threshold: Silence threshold, values below this are considered silence
 
         Returns:
-            True表示静音帧，False表示有效语音
+            True if silence frame, False if valid speech
         """
         if len(audio_array) == 0:
             return True
 
-        # 使用更快的最大振幅检测，避免计算RMS
+        # Use faster max amplitude detection to avoid computing RMS
         max_amplitude = np.max(np.abs(audio_array))
 
-        # 如果最大振幅都很低，直接判定为静音，无需进一步计算
+        # If max amplitude is very low, directly classify as silence, no further computation needed
         return max_amplitude < threshold * 2
 
     @staticmethod
@@ -619,7 +620,7 @@ class AliyunWebSocketASRService:
         task_id: str,
         is_final: bool = False,
     ) -> tuple[str, str, bool, bool, Dict, int]:
-        """处理音频块，返回带标点文本、无标点文本、是否句子结束、是否静音帧、缓存、音频时长"""
+        """Process audio chunk, returns punctuated text, raw text, sentence end flag, silence flag, cache, audio time"""
         try:
             asr_engine = self._ensure_asr_engine()
 
@@ -632,11 +633,11 @@ class AliyunWebSocketASRService:
                 if sample_rate_value.isdigit():
                     sample_rate_value = int(sample_rate_value)
                 else:
-                    raise Exception(f"无效的采样率参数: {sample_rate_value}")
+                    raise Exception(f"Invalid sample rate parameter: {sample_rate_value}")
             try:
                 sample_rate = int(sample_rate_value)
             except (TypeError, ValueError):
-                raise Exception(f"无效的采样率类型: {sample_rate_value}")
+                raise Exception(f"Invalid sample rate type: {sample_rate_value}")
 
             if audio_format == "pcm":
                 audio_array = (
@@ -647,61 +648,61 @@ class AliyunWebSocketASRService:
                 audio_io = io.BytesIO(audio_bytes)
                 audio_array, sr = sf.read(audio_io)
                 if sr != sample_rate:
-                    logger.warning(f"WAV采样率 {sr} 与配置 {sample_rate} 不一致")
+                    logger.warning(f"WAV sample rate {sr} does not match configured {sample_rate}")
             else:
-                raise Exception(f"暂不支持的音频格式: {audio_format}")
+                raise Exception(f"Unsupported audio format: {audio_format}")
 
             audio_array = np.asarray(audio_array, dtype=np.float32)
 
             chunk_duration_ms = int(len(audio_array) / sample_rate * 1000)
             new_audio_time = current_audio_time + chunk_duration_ms
 
-            # 计算音频能量用于调试
+            # Calculate audio energy for debugging
             max_amplitude = np.max(np.abs(audio_array)) if len(audio_array) > 0 else 0
             mean_amplitude = np.mean(np.abs(audio_array)) if len(audio_array) > 0 else 0
             logger.debug(
-                f"[{task_id}] 音频块信息: samples={len(audio_array)}, "
+                f"[{task_id}] Audio chunk info: samples={len(audio_array)}, "
                 f"duration={chunk_duration_ms}ms, max={max_amplitude:.4f}, mean={mean_amplitude:.6f}"
             )
 
-            # 只在音频块足够大（>=400ms）时才检测静音帧，避免对小块音频进行检测增加延迟
-            # 静音帧检测主要用于主动结束句子，不需要对每个小块都检测
+            # Only detect silence frames when audio chunk is large enough (>=400ms) to avoid added latency from checking small chunks
+            # Silence frame detection is mainly for actively ending sentences, no need to check every small chunk
             is_silence = False
             if chunk_duration_ms >= 400:
                 is_silence = self._is_silence_frame(audio_array)
-                logger.debug(f"[{task_id}] 静音帧检测: is_silence={is_silence}")
+                logger.debug(f"[{task_id}] Silence frame detection: is_silence={is_silence}")
 
-            # 根据实际音频样本数自适应调整chunk_size
-            # chunk_stride = chunk_size[1], FunASR期望: samples ≈ chunk_stride * 960
-            # 支持的标准chunk_stride: 4 (3840 samples, 240ms), 10 (9600 samples, 600ms)
+            # Adaptively adjust chunk_size based on actual audio sample count
+            # chunk_stride = chunk_size[1], FunASR expects: samples ≈ chunk_stride * 960
+            # Supported standard chunk_stride: 4 (3840 samples, 240ms), 10 (9600 samples, 600ms)
             num_samples = len(audio_array)
 
-            # 计算最接近的chunk_stride
+            # Calculate the closest chunk_stride
             if num_samples == 3840:
                 chunk_stride = 4
             elif num_samples == 9600:
                 chunk_stride = 10
             else:
-                # 自动选择最接近的标准stride
+                # Auto-select the closest standard stride
                 chunk_stride = round(num_samples / 960)
-                chunk_stride = max(4, min(chunk_stride, 10))  # 限制在4-10之间
+                chunk_stride = max(4, min(chunk_stride, 10))  # Clamp between 4-10
 
             chunk_size = [0, chunk_stride, 5]
             encoder_chunk_look_back = 4
             decoder_chunk_look_back = 1
 
             logger.debug(
-                f"[{task_id}] 使用chunk_size={chunk_size} (samples={num_samples}, "
+                f"[{task_id}] Using chunk_size={chunk_size} (samples={num_samples}, "
                 f"stride={chunk_stride}, expected={chunk_stride * 960})"
             )
 
-            # 使用线程池执行模型推理，避免阻塞事件循环
-            # 将 asr_engine 转换为 FunASREngine 以访问 realtime_model
+            # Use thread pool for model inference to avoid blocking the event loop
+            # Cast asr_engine to FunASREngine to access realtime_model
             funasr_engine = cast("FunASREngine", asr_engine)
             realtime_model = funasr_engine.realtime_model
             if realtime_model is None:
-                raise Exception("实时模型未加载")
-            # 主ASR推理加全局锁，避免并发连接串音
+                raise Exception("Realtime model not loaded")
+            # Main ASR inference with global lock to prevent crosstalk across concurrent connections
             result = await run_sync(
                 realtime_model.generate,
                 input=audio_array,
@@ -712,7 +713,7 @@ class AliyunWebSocketASRService:
                 decoder_chunk_look_back=decoder_chunk_look_back,
             )
 
-            logger.debug(f"[{task_id}] ASR模型返回结果: {result}")
+            logger.debug(f"[{task_id}] ASR model returned result: {result}")
 
             result_text_raw = ""
             result_text_with_punc = ""
@@ -722,7 +723,7 @@ class AliyunWebSocketASRService:
                 result_text_raw = result[0].get("text", "").strip()
                 result_text_with_punc = result_text_raw
 
-                # 如果启用实时标点且用户要求标点，则应用实时标点恢复（仅用于中间结果展示）
+                # If realtime punctuation is enabled and user requested punctuation, apply realtime punctuation restoration (for intermediate results display only)
                 if (
                     result_text_raw
                     and settings.ASR_ENABLE_REALTIME_PUNC
@@ -749,16 +750,16 @@ class AliyunWebSocketASRService:
                                 )
                     except Exception as e:
                         params["_disable_realtime_punc"] = True
-                        logger.warning(f"[{task_id}] 实时标点恢复失败: {e}")
+                        logger.warning(f"[{task_id}] Realtime punctuation restoration failed: {e}")
 
-                # 注释掉句末标点符号触发句子结束的逻辑，避免与静音帧检测冲突
+                # Commented out: sentence-ending punctuation triggering sentence end logic to avoid conflicting with silence frame detection
                 # if result_text_with_punc and self._is_sentence_boundary(
                 #     result_text_with_punc
                 # ):
                 #     is_sentence_end = True
 
             if result_text_with_punc:
-                logger.debug(f"[{task_id}] 识别: '{result_text_with_punc}'")
+                logger.debug(f"[{task_id}] Recognition: '{result_text_with_punc}'")
 
             return (
                 result_text_with_punc,
@@ -770,13 +771,13 @@ class AliyunWebSocketASRService:
             )
 
         except Exception as e:
-            logger.exception(f"[{task_id}] 音频块处理失败: {e}")
+            logger.exception(f"[{task_id}] Audio chunk processing failed: {e}")
             raise e
 
     async def _apply_final_punctuation_to_sentence(
         self, text: str, task_id: str
     ) -> str:
-        """对完整句子应用最终标点恢复（使用离线标点模型添加完整标点包括句末标点）"""
+        """Apply final punctuation restoration to a complete sentence (using offline punctuation model to add complete punctuation including sentence-final punctuation)"""
         if not text:
             return text
 
@@ -785,10 +786,10 @@ class AliyunWebSocketASRService:
             punc_model = get_global_punc_model(asr_engine.device)
 
             if punc_model is None:
-                logger.info(f"[{task_id}] 标点模型未加载，返回原文本")
+                logger.info(f"[{task_id}] Punctuation model not loaded, returning original text")
                 return text
 
-            logger.debug(f"[{task_id}] 应用标点恢复: '{text}'")
+            logger.debug(f"[{task_id}] Applying punctuation restoration: '{text}'")
             def _apply_final_punc():
                 with get_punc_inference_lock():
                     return punc_model.generate(input=text, cache={})
@@ -797,17 +798,17 @@ class AliyunWebSocketASRService:
 
             if result and len(result) > 0:
                 punctuated_text = result[0].get("text", text).strip()
-                logger.debug(f"[{task_id}] 标点恢复结果: '{punctuated_text}'")
+                logger.debug(f"[{task_id}] Punctuation restoration result: '{punctuated_text}'")
                 return punctuated_text
             else:
                 return text
 
         except Exception as e:
-            logger.warning(f"[{task_id}] 标点恢复失败: {e}")
+            logger.warning(f"[{task_id}] Punctuation restoration failed: {e}")
             return text
 
     def _is_sentence_boundary(self, text: str) -> bool:
-        """判断是否为句子边界（包含句末标点）"""
+        """Determine whether text is a sentence boundary (contains sentence-ending punctuation)"""
         if not text:
             return False
         sentence_endings = ["。", "！", "？", ".", "!", "?", "…"]
@@ -816,16 +817,16 @@ class AliyunWebSocketASRService:
     def _convert_audio_bytes_to_array(
         self, audio_bytes: bytes, audio_format: str, sample_rate: int, task_id: str
     ) -> np.ndarray:
-        """将音频字节转换为numpy数组
+        """Convert audio bytes to numpy array
 
         Args:
-            audio_bytes: 音频字节数据
-            audio_format: 音频格式（pcm或wav）
-            sample_rate: 采样率
-            task_id: 任务ID
+            audio_bytes: Audio byte data
+            audio_format: Audio format (pcm or wav)
+            sample_rate: Sample rate
+            task_id: Task ID
 
         Returns:
-            float32的numpy数组，范围-1.0到1.0
+            float32 numpy array, range -1.0 to 1.0
         """
         if audio_format == "pcm":
             audio_array = (
@@ -836,16 +837,16 @@ class AliyunWebSocketASRService:
             audio_io = io.BytesIO(audio_bytes)
             audio_array, sr = sf.read(audio_io)
             if sr != sample_rate:
-                logger.warning(f"[{task_id}] WAV采样率 {sr} 与配置 {sample_rate} 不一致")
+                logger.warning(f"[{task_id}] WAV sample rate {sr} does not match configured {sample_rate}")
         else:
-            raise Exception(f"暂不支持的音频格式: {audio_format}")
+            raise Exception(f"Unsupported audio format: {audio_format}")
 
         return np.asarray(audio_array, dtype=np.float32)
 
     async def _send_transcription_started(
         self, websocket, task_id: str, session_id: str
     ):
-        """发送TranscriptionStarted响应"""
+        """Send TranscriptionStarted response"""
         response = {
             "header": {
                 "message_id": AliyunASRWSHeader.generate_message_id(),
@@ -862,13 +863,13 @@ class AliyunWebSocketASRService:
         try:
             await websocket.send_text(json.dumps(response, ensure_ascii=False))
         except Exception as e:
-            logger.debug(f"[{task_id}] 发送TranscriptionStarted失败，客户端可能已断开: {e}")
+            logger.debug(f"[{task_id}] Failed to send TranscriptionStarted, client may have disconnected: {e}")
             raise WebSocketDisconnect()
 
     async def _send_sentence_begin(
         self, websocket, task_id: str, index: int, time: int
     ):
-        """发送SentenceBegin响应"""
+        """Send SentenceBegin response"""
         response = {
             "header": {
                 "message_id": AliyunASRWSHeader.generate_message_id(),
@@ -886,13 +887,13 @@ class AliyunWebSocketASRService:
         try:
             await websocket.send_text(json.dumps(response, ensure_ascii=False))
         except Exception as e:
-            logger.debug(f"[{task_id}] 发送SentenceBegin失败，客户端可能已断开: {e}")
+            logger.debug(f"[{task_id}] Failed to send SentenceBegin, client may have disconnected: {e}")
             raise WebSocketDisconnect()
 
     async def _send_transcription_result_changed(
         self, websocket, task_id: str, index: int, time: int, result: str
     ):
-        """发送TranscriptionResultChanged响应（中间结果）"""
+        """Send TranscriptionResultChanged response (intermediate result)"""
         response = {
             "header": {
                 "message_id": AliyunASRWSHeader.generate_message_id(),
@@ -911,7 +912,7 @@ class AliyunWebSocketASRService:
         try:
             await websocket.send_text(json.dumps(response, ensure_ascii=False))
         except Exception as e:
-            logger.debug(f"[{task_id}] 发送TranscriptionResultChanged失败，客户端可能已断开: {e}")
+            logger.debug(f"[{task_id}] Failed to send TranscriptionResultChanged, client may have disconnected: {e}")
             raise WebSocketDisconnect()
 
     async def _send_sentence_end(
@@ -924,11 +925,11 @@ class AliyunWebSocketASRService:
         begin_time: int = 0,
         enable_itn: bool = False,
     ):
-        """发送SentenceEnd响应"""
+        """Send SentenceEnd response"""
         if enable_itn and result:
-            logger.debug(f"[{task_id}] 应用ITN: {result}")
+            logger.debug(f"[{task_id}] Applying ITN: {result}")
             result = apply_itn_to_text(result)
-            logger.debug(f"[{task_id}] ITN结果: {result}")
+            logger.debug(f"[{task_id}] ITN result: {result}")
 
         response = {
             "header": {
@@ -949,11 +950,11 @@ class AliyunWebSocketASRService:
         try:
             await websocket.send_text(json.dumps(response, ensure_ascii=False))
         except Exception as e:
-            logger.debug(f"[{task_id}] 发送SentenceEnd失败，客户端可能已断开: {e}")
+            logger.debug(f"[{task_id}] Failed to send SentenceEnd, client may have disconnected: {e}")
             raise WebSocketDisconnect()
 
     async def _send_transcription_completed(self, websocket, task_id: str):
-        """发送TranscriptionCompleted响应"""
+        """Send TranscriptionCompleted response"""
         response = {
             "header": {
                 "message_id": AliyunASRWSHeader.generate_message_id(),
@@ -967,11 +968,11 @@ class AliyunWebSocketASRService:
         try:
             await websocket.send_text(json.dumps(response, ensure_ascii=False))
         except Exception as e:
-            logger.debug(f"[{task_id}] 发送TranscriptionCompleted失败，客户端可能已断开: {e}")
+            logger.debug(f"[{task_id}] Failed to send TranscriptionCompleted, client may have disconnected: {e}")
             raise WebSocketDisconnect()
 
     async def _send_task_failed(self, websocket, task_id: str, reason: str):
-        """发送TaskFailed响应"""
+        """Send TaskFailed response"""
         response = {
             "header": {
                 "namespace": AliyunASRNamespace.SPEECH_TRANSCRIBER,
@@ -984,6 +985,6 @@ class AliyunWebSocketASRService:
         }
         try:
             await websocket.send_text(json.dumps(response, ensure_ascii=False))
-            logger.error(f"[{task_id}] 发送TaskFailed: {reason}")
+            logger.error(f"[{task_id}] Sent TaskFailed: {reason}")
         except:
             pass

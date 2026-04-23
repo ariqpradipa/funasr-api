@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-ASR引擎基础模块
-包含抽象基类和数据类定义
+ASR Engine Base Module
+Contains abstract base classes and dataclass definitions
 """
 
 import os
@@ -23,52 +23,52 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class WordToken:
-    """字词级时间戳信息"""
+    """Word-level timestamp information."""
 
-    text: str  # 字词文本
-    start_time: float  # 开始时间（秒）
-    end_time: float  # 结束时间（秒）
+    text: str  # Word text
+    start_time: float  # Start time (seconds)
+    end_time: float  # End time (seconds)
 
 
 @dataclass
 class ASRSegmentResult:
-    """ASR 分段识别结果"""
+    """ASR segment recognition result."""
 
-    text: str  # 该段识别文本
-    start_time: float  # 开始时间（秒）
-    end_time: float  # 结束时间（秒）
-    speaker_id: Optional[str] = None  # 说话人ID（多说话人模式）
-    word_tokens: Optional[List[WordToken]] = None  # 字词级时间戳（可选）
+    text: str  # Segment recognition text
+    start_time: float  # Start time (seconds)
+    end_time: float  # End time (seconds)
+    speaker_id: Optional[str] = None  # Speaker ID (multi-speaker mode)
+    word_tokens: Optional[List[WordToken]] = None  # Word-level timestamps (optional)
 
 
 @dataclass
 class ASRFullResult:
-    """ASR 完整识别结果（支持长音频）"""
+    """ASR full recognition result (supports long audio)."""
 
-    text: str  # 完整识别文本
-    segments: List[ASRSegmentResult]  # 分段结果
-    duration: float  # 音频总时长（秒）
+    text: str  # Full recognition text
+    segments: List[ASRSegmentResult]  # Segment results
+    duration: float  # Total audio duration (seconds)
 
 
 @dataclass
 class ASRRawResult:
-    """ASR 原始识别结果（包含时间戳）"""
+    """ASR raw recognition result (includes timestamps)."""
 
-    text: str  # 完整识别文本
-    segments: List[ASRSegmentResult]  # 分段结果（从 VAD 时间戳解析）
+    text: str  # Full recognition text
+    segments: List[ASRSegmentResult]  # Segment results (parsed from VAD timestamps)
 
 
 class ModelType(Enum):
-    """模型类型枚举"""
+    """Model type enumeration."""
 
     OFFLINE = "offline"
     REALTIME = "realtime"
 
 
 class BaseASREngine(ABC):
-    """基础ASR引擎抽象基类"""
+    """Base ASR engine abstract base class."""
 
-    # 默认最大音频时长限制（秒）
+    # Default maximum audio duration limit (seconds)
     MAX_AUDIO_DURATION_SEC = 60.0
 
     @abstractmethod
@@ -81,7 +81,7 @@ class BaseASREngine(ABC):
         enable_vad: bool = False,
         sample_rate: int = 16000,
     ) -> str:
-        """转录音频文件"""
+        """Transcribe audio file."""
         pass
 
     @abstractmethod
@@ -94,19 +94,7 @@ class BaseASREngine(ABC):
         sample_rate: int = 16000,
         **kwargs,
     ) -> ASRRawResult:
-        """使用 VAD 转录音频文件，返回带时间戳分段的结果
-
-        Args:
-            audio_path: 音频文件路径
-            hotwords: 热词/上下文提示
-            enable_punctuation: 是否启用标点
-            enable_itn: 是否启用 ITN
-            sample_rate: 采样率
-            **kwargs: 额外参数（如 word_timestamps 字词级时间戳）
-
-        Returns:
-            ASRRawResult 包含文本和分段信息
-        """
+        """Transcribe audio file with VAD, returning segmented results with timestamps."""
         pass
 
     def transcribe_long_audio(
@@ -120,74 +108,60 @@ class BaseASREngine(ABC):
         word_timestamps: bool = False,
         task_id: Optional[str] = None,
     ) -> ASRFullResult:
-        """转录长音频文件（自动分段）
-
-        Args:
-            audio_path: 音频文件路径
-            hotwords: 热词
-            enable_punctuation: 是否启用标点
-            enable_itn: 是否启用 ITN
-            sample_rate: 采样率
-            enable_speaker_diarization: 是否启用说话人分离
-            word_timestamps: 是否返回字词级时间戳（仅部分模型支持）
-            task_id: 任务ID（用于日志追踪）
-
-        Returns:
-            ASRFullResult: 包含完整文本、分段结果和时长的结果
-        """
+        """Transcribe long audio file (automatic segmentation)."""
         from app.utils.audio_splitter import AudioSplitter
 
-        # 开始性能计时
+        # Start performance timing
         start_time = time.time()
         model_id = getattr(self, 'model_id', 'unknown')
 
         task_prefix = f"[{task_id}] " if task_id else ""
 
         logger.info(
-            f"{task_prefix}[transcribe_long_audio] 音频: {audio_path}, "
+            f"{task_prefix}[transcribe_long_audio] Audio: {audio_path}, "
             f"speaker_diarization={enable_speaker_diarization}, word_level={word_timestamps}"
         )
 
         try:
-            # 获取音频时长
+            # Get audio duration
             duration = get_audio_duration(audio_path)
-            logger.info(f"{task_prefix}[transcribe_long_audio] 音频时长: {duration:.2f}秒")
+            logger.info(f"{task_prefix}[transcribe_long_audio] Audio duration: {duration:.2f}s")
 
-            # 统一使用分段处理
+            # Use segmentation processing uniformly
             speaker_segments = None
             audio_segments = None
 
             if enable_speaker_diarization:
-                # 多说话人：使用说话人分离
+                # Multi-speaker: use speaker diarization
                 from app.utils.speaker_diarizer import SpeakerDiarizer
 
-                logger.info(f"{task_prefix}使用说话人分离模式")
+                logger.info(f"{task_prefix}Using speaker diarization mode")
                 diarizer = SpeakerDiarizer()
                 speaker_segments = diarizer.split_audio_by_speakers(audio_path)
 
                 if not speaker_segments:
-                    logger.warning(f"{task_prefix}说话人分离未检测到片段，fallback 到 VAD 分割")
+                    logger.warning(f"{task_prefix}Speaker diarization detected no segments, fallback to VAD segmentation")
 
             if not speaker_segments:
-                # 单说话人：使用 VAD 分割
-                logger.info(f"{task_prefix}使用 VAD 分割模式")
+                # Single speaker: use VAD segmentation
+                logger.info(f"{task_prefix}Using VAD segmentation mode")
                 splitter = AudioSplitter(device=self.device)
                 audio_segments = splitter.split_audio_file(audio_path)
 
-            # 选择要处理的片段
+            # Select segments to process
             segments_to_process = speaker_segments if speaker_segments else audio_segments
             if not segments_to_process:
-                raise DefaultServerErrorException("音频分割失败：未生成任何片段")
+                raise DefaultServerErrorException("Audio segmentation failed: no segments generated")
 
-            logger.info(f"{task_prefix}音频已分割为 {len(segments_to_process)} 段")
+            logger.info(f"{task_prefix}Audio segmented into {len(segments_to_process)} segments")
 
             results: List[ASRSegmentResult] = []
             all_texts: List[str] = []
 
-            # 使用批处理推理
+            # Use batch inference
             batch_size = settings.ASR_BATCH_SIZE
             logger.info(
-                f"{task_prefix}使用批处理推理，batch_size={batch_size}, "
+                f"{task_prefix}Using batch inference, batch_size={batch_size}, "
                 f"word_timestamps={word_timestamps}"
             )
 
@@ -196,13 +170,13 @@ class BaseASREngine(ABC):
                 batch_segments = segments_to_process[batch_start:batch_end]
 
                 logger.info(
-                    f"{task_prefix}推理批次 "
+                    f"{task_prefix}Inference batch "
                     f"{batch_start//batch_size + 1}/{(len(segments_to_process) + batch_size - 1)//batch_size}: "
-                    f"片段 {batch_start+1}-{batch_end}/{len(segments_to_process)}"
+                    f"segments {batch_start+1}-{batch_end}/{len(segments_to_process)}"
                 )
 
                 try:
-                    # 批量推理，支持时间戳
+                    # Batch inference with timestamp support
                     batch_results = self._transcribe_batch(
                         segments=batch_segments,
                         hotwords=hotwords,
@@ -228,14 +202,14 @@ class BaseASREngine(ABC):
                             all_texts.append(result.text)
 
                     logger.info(
-                        f"{task_prefix}批次推理完成，有效片段: "
+                        f"{task_prefix}Batch inference completed, valid segments: "
                         f"{len([r for r in batch_results if r and r.text])}"
                     )
 
                 except Exception as e:
-                    logger.error(f"{task_prefix}批次推理失败: {e}, 跳过该批次")
+                    logger.error(f"{task_prefix}Batch inference failed: {e}, skipping this batch")
 
-            # 清理临时文件（独立清理，避免条件遗漏）
+            # Cleanup temporary files (independent cleanup to avoid missing conditions)
             try:
                 if speaker_segments:
                     from app.utils.speaker_diarizer import SpeakerDiarizer
@@ -243,19 +217,19 @@ class BaseASREngine(ABC):
                 if audio_segments:
                     AudioSplitter.cleanup_segments(audio_segments)
             except Exception as e:
-                logger.warning(f"清理临时文件时出错: {e}")
+                logger.warning(f"Error cleaning up temporary files: {e}")
 
             full_text = "\n".join(all_texts)
 
             logger.info(
-                f"长音频识别完成，共 {len(results)} 个有效分段，"
-                f"总字符数: {len(full_text)}"
+                f"Long audio recognition completed, {len(results)} valid segments, "
+                f"total characters: {len(full_text)}"
             )
 
-            # 计算性能指标
+            # Calculate performance metrics
             total_duration_ms = (time.time() - start_time) * 1000
 
-            # 记录结构化日志
+            # Log structured metrics
             # Apply timestamp scaling if sidecar file exists
             tsscale_path = audio_path + ".tsscale"
             if os.path.exists(tsscale_path):
@@ -277,7 +251,7 @@ class BaseASREngine(ABC):
 
             log_inference_metrics(
                 logger=logger,
-                message="长音频识别完成",
+                message="Long audio recognition completed",
                 task_id=task_id,
                 duration_ms=total_duration_ms,
                 audio_duration_sec=duration,
@@ -296,7 +270,7 @@ class BaseASREngine(ABC):
             )
 
         except Exception as e:
-            # 计算失败时的性能指标
+            # Performance metrics on failure
             total_duration_ms = (time.time() - start_time) * 1000
             try:
                 duration = get_audio_duration(audio_path)
@@ -305,7 +279,7 @@ class BaseASREngine(ABC):
 
             log_inference_metrics(
                 logger=logger,
-                message="长音频识别失败",
+                message="Long audio recognition failed",
                 task_id=task_id,
                 duration_ms=total_duration_ms,
                 audio_duration_sec=duration,
@@ -314,24 +288,24 @@ class BaseASREngine(ABC):
                 error=str(e),
             )
 
-            logger.error(f"长音频识别失败: {e}")
-            raise DefaultServerErrorException(f"长音频识别失败: {str(e)}")
+            logger.error(f"Long audio recognition failed: {e}")
+            raise DefaultServerErrorException(f"Long audio recognition failed: {str(e)}")
 
     @abstractmethod
     def is_model_loaded(self) -> bool:
-        """检查模型是否已加载"""
+        """Check if model is loaded."""
         pass
 
     @property
     @abstractmethod
     def device(self) -> str:
-        """获取设备信息"""
+        """Get device information."""
         pass
 
     @property
     @abstractmethod
     def supports_realtime(self) -> bool:
-        """是否支持实时识别"""
+        """Whether realtime recognition is supported."""
         pass
 
     def _transcribe_batch(
@@ -343,30 +317,18 @@ class BaseASREngine(ABC):
         sample_rate: int = 16000,
         word_timestamps: bool = False,
     ) -> List[ASRSegmentResult]:
-        """批量推理多个音频片段
-
-        Args:
-            segments: 音频片段列表（每个片段需要有 temp_file 属性）
-            hotwords: 热词
-            enable_punctuation: 是否启用标点
-            enable_itn: 是否启用 ITN
-            sample_rate: 采样率
-            word_timestamps: 是否返回字词级时间戳
-
-        Returns:
-            ASRSegmentResult 列表，与输入片段一一对应
-        """
-        # 默认实现：逐个推理（子类可以重写实现真正的批处理）
+        """Batch inference multiple audio segments."""
+        # Default implementation: infer one by one (subclasses can implement true batch processing)
         results = []
         for idx, seg in enumerate(segments):
             try:
                 if not seg.temp_file:
-                    logger.warning(f"批处理片段 {idx + 1} 临时文件不存在，跳过")
+                    logger.warning(f"Batch segment {idx + 1} temporary file does not exist, skipping")
                     results.append(ASRSegmentResult(text="", start_time=0.0, end_time=0.0))
                     continue
 
                 if word_timestamps:
-                    # 需要时间戳：使用 transcribe_file_with_vad
+                    # Need timestamps: use transcribe_file_with_vad
                     raw_result = self.transcribe_file_with_vad(
                         audio_path=seg.temp_file,
                         hotwords=hotwords,
@@ -396,7 +358,7 @@ class BaseASREngine(ABC):
                             )
                         )
                 else:
-                    # 不需要时间戳：使用 transcribe_file
+                    # No timestamps needed: use transcribe_file
                     text = self.transcribe_file(
                         audio_path=seg.temp_file,
                         hotwords=hotwords,
@@ -414,7 +376,7 @@ class BaseASREngine(ABC):
                         )
                     )
             except Exception as e:
-                logger.error(f"批处理片段 {idx + 1} 推理失败: {e}")
+                logger.error(f"Batch segment {idx + 1} inference failed: {e}")
                 results.append(
                     ASRSegmentResult(
                         text="",
@@ -428,18 +390,18 @@ class BaseASREngine(ABC):
 
     @staticmethod
     def _detect_device(device: str = "auto") -> str:
-        """检测可用设备"""
+        """Detect available device."""
         from app.core.device import detect_device
 
         return detect_device(device)
 
 
 class RealTimeASREngine(BaseASREngine):
-    """实时ASR引擎抽象基类"""
+    """Realtime ASR engine abstract base class."""
 
     @property
     def supports_realtime(self) -> bool:
-        """支持实时识别"""
+        """Supports realtime recognition."""
         return True
 
     @abstractmethod
@@ -450,5 +412,5 @@ class RealTimeASREngine(BaseASREngine):
         is_final: bool = False,
         **kwargs,
     ) -> str:
-        """WebSocket流式语音识别"""
+        """WebSocket streaming speech recognition."""
         pass

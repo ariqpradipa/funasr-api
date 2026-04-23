@@ -4,7 +4,7 @@
             "name": "Paraformer Large",
             "kind": "capability",
             "engine": "funasr",
-            "description": "中文 WebSocket 实时识别能力（Paraformer realtime stack）",
+            "description": "Chinese WebSocket realtime recognition capability (Paraformer realtime stack)",
             "languages": [
                 "zh"
             ],
@@ -18,7 +18,7 @@
             "name": "Qwen3-ASR-1.7B",
             "kind": "model",
             "engine": "qwen3",
-            "description": "Qwen3-ASR 1.7B，支持52种语言和方言；CUDA 使用 vLLM，CPU/macOS 使用 QwenASR Rust backend",
+            "description": "Qwen3-ASR 1.7B, supports 52 languages and dialects; CUDA uses vLLM, CPU/macOS uses QwenASR Rust backend",
             "languages": [
                 "zh",
                 "en",
@@ -51,7 +51,7 @@
             "name": "Qwen3-ASR-0.6B",
             "kind": "model",
             "engine": "qwen3",
-            "description": "Qwen3-ASR 0.6B，轻量版支持52种语言和方言；CUDA 使用 vLLM，CPU/macOS 使用 QwenASR Rust backend",
+            "description": "Qwen3-ASR 0.6B, lightweight support for 52 languages and dialects; CUDA uses vLLM, CPU/macOS uses QwenASR Rust backend",
             "languages": [
                 "zh",
                 "en",

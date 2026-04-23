@@ -91,20 +91,20 @@ def calculate_gpu_memory_utilization(model_path: str) -> float:
 
 
 def _handle_asr_error(operation: str):
-    """统一错误处理装饰器"""
+    """Unified error handling decorator."""
     def decorator(func):
         def wrapper(*args, **kwargs):
             try:
                 return func(*args, **kwargs)
             except Exception as e:
-                logger.error(f"{operation} 失败: {e}")
-                raise DefaultServerErrorException(f"{operation} 失败: {e}")
+                logger.error(f"{operation} failed: {e}")
+                raise DefaultServerErrorException(f"{operation} failed: {e}")
         return wrapper
     return decorator
 
 
 def _get_word_tokens(result, word_level: bool) -> Optional[List[WordToken]]:
-    """提取字词级时间戳"""
+    """Extract word-level timestamps."""
     if not word_level:
         return None
     ts = getattr(result, "time_stamps", None)
@@ -384,7 +384,7 @@ class Qwen3ASREngine(BaseASREngine):
             max_model_len=max_model_len,
         )
 
-    @_handle_asr_error("转写")
+    @_handle_asr_error("Transcription")
     def transcribe_file(
         self,
         audio_path: str,
@@ -403,7 +403,7 @@ class Qwen3ASREngine(BaseASREngine):
             )
         raise DefaultServerErrorException(f"Qwen3 backend={self._backend} does not support offline transcription")
 
-    @_handle_asr_error("VAD 转写")
+    @_handle_asr_error("VAD Transcription")
     def transcribe_file_with_vad(
         self,
         audio_path: str,
@@ -464,7 +464,7 @@ class Qwen3ASREngine(BaseASREngine):
         )
 
     def _to_segments(self, text: str, time_stamps: Any, word_level: bool) -> List[ASRSegmentResult]:
-        """转换时间戳为分段"""
+        """Convert timestamps to segments"""
         items: List[Any] = list(
             getattr(getattr(time_stamps, "items", None), "__iter__", lambda: [])()
         )
@@ -494,7 +494,7 @@ class Qwen3ASREngine(BaseASREngine):
 
         return segments
 
-    @_handle_asr_error("批量推理")
+    @_handle_asr_error("Batch inference")
     def _transcribe_batch(
         self,
         segments: List[Any],
@@ -512,7 +512,7 @@ class Qwen3ASREngine(BaseASREngine):
             if temp_file and os.path.exists(temp_file):
                 valid.append((idx, seg))
             else:
-                logger.warning(f"Qwen3 批处理片段无效或文件不存在: segment={idx + 1}, file={temp_file}")
+                logger.warning(f"Qwen3 batch segment invalid or file does not exist: segment={idx + 1}, file={temp_file}")
 
         if not valid:
             return output
@@ -579,7 +579,7 @@ class Qwen3ASREngine(BaseASREngine):
             )
             if len(results) != len(segs):
                 raise DefaultServerErrorException(
-                    "Qwen3 批量结果数量不匹配: "
+                    "Qwen3 batch result count mismatch: "
                     f"expected={len(segs)}, got={len(results)}"
                 )
 
@@ -588,7 +588,7 @@ class Qwen3ASREngine(BaseASREngine):
             return output
         except Exception as batch_error:
             logger.warning(
-                "Qwen3 批量推理失败，降级为逐段推理: "
+                "Qwen3 batch inference failed, falling back to sequential inference: "
                 f"batch_size={len(segs)}, error={batch_error}"
             )
 
@@ -602,13 +602,13 @@ class Qwen3ASREngine(BaseASREngine):
                 if single_results:
                     output[idx] = _build_result(seg, single_results[0])
                 else:
-                    logger.warning(f"Qwen3 逐段推理返回空结果: segment={idx + 1}")
+                    logger.warning(f"Qwen3 sequential inference returned empty result: segment={idx + 1}")
             except Exception as single_error:
-                logger.error(f"Qwen3 逐段推理失败: segment={idx + 1}, error={single_error}")
+                logger.error(f"Qwen3 sequential inference failed: segment={idx + 1}, error={single_error}")
 
         return output
 
-    @_handle_asr_error("初始化流式状态")
+    @_handle_asr_error("Initialize streaming state")
     def init_streaming_state(self, context: str = "", language: Optional[str] = None, **kwargs) -> Qwen3StreamingState:
         if self._backend not in {"vllm", "rust"}:
             raise DefaultServerErrorException(
@@ -657,7 +657,7 @@ class Qwen3ASREngine(BaseASREngine):
             f"Qwen3 backend={self._backend} does not support realtime streaming"
         )
 
-    @_handle_asr_error("流式识别")
+    @_handle_asr_error("Streaming transcription")
     def streaming_transcribe(self, pcm16k: np.ndarray, state: Qwen3StreamingState) -> Qwen3StreamingState:
         if self._backend not in {"vllm", "rust"}:
             raise DefaultServerErrorException(
@@ -686,7 +686,7 @@ class Qwen3ASREngine(BaseASREngine):
         state.last_language = str(getattr(streaming_state, "language", "") or "")
         return state
 
-    @_handle_asr_error("结束流式识别")
+    @_handle_asr_error("Finish streaming transcription")
     def finish_streaming_transcribe(self, state: Qwen3StreamingState) -> Qwen3StreamingState:
         if self._backend not in {"vllm", "rust"}:
             raise DefaultServerErrorException(

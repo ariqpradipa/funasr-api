@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""WebSocket ASR API - 合并 FunASR 和 Qwen3 协议"""
+"""WebSocket ASR API - Merge FunASR and Qwen3 protocols"""
 
 import json
 import logging
@@ -24,18 +24,18 @@ router = APIRouter(prefix="/ws/v1/asr", tags=["WebSocket ASR"])
 
 
 # =============================================================================
-# 工具函数
+# Helper Functions
 # =============================================================================
 
 def _convert_audio(audio_bytes: bytes, fmt: str, sample_rate: int) -> Optional[np.ndarray]:
-    """转换音频字节为 numpy 数组 (16kHz float32)"""
+    """Convert audio bytes to numpy array (16kHz float32)"""
     try:
         if fmt == "wav" and len(audio_bytes) > 44:
-            audio_bytes = audio_bytes[44:]  # 跳过 WAV 头
+            audio_bytes = audio_bytes[44:]  # Skip WAV header
 
         audio = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
 
-        # 重采样到 16kHz
+        # Resample to 16kHz
         if sample_rate != 16000:
             import scipy.signal
             num = int(len(audio) * 16000 / sample_rate)
@@ -45,14 +45,14 @@ def _convert_audio(audio_bytes: bytes, fmt: str, sample_rate: int) -> Optional[n
 
         return audio
     except Exception as e:
-        logger.error(f"音频转换失败: {e}")
+        logger.error(f"Audio conversion failed: {e}")
         return None
 
 
 @router.websocket("")
 @router.websocket("/funasr")
 async def funasr_websocket(websocket: WebSocket):
-    """FunASR WebSocket 端点（向后兼容）"""
+    """FunASR WebSocket endpoint (backward compatible)"""
     await websocket.accept()
     service = AliyunWebSocketASRService()
     task_id = f"funasr_ws_{int(time.time())}_{id(websocket)}"
@@ -60,15 +60,15 @@ async def funasr_websocket(websocket: WebSocket):
     try:
         await service.handle_connection(websocket, task_id)
     except WebSocketDisconnect:
-        logger.info(f"[{task_id}] 客户端断开")
+        logger.info(f"[{task_id}] Client disconnected")
     except Exception as e:
-        logger.error(f"[{task_id}] 连接异常: {e}")
+        logger.error(f"[{task_id}] Connection exception: {e}")
     finally:
         await service.cleanup()
 
 
 # =============================================================================
-# Qwen3 流式识别
+# Qwen3 Streaming Recognition
 # =============================================================================
 
 class ConnectionState(IntEnum):
@@ -90,9 +90,10 @@ class ConnectionContext:
     confirmed_segments: List = field(default_factory=list)
     segment_index: int = 0
 
-    # 常量
-    SILENCE_THRESHOLD = 32000  # 2秒 @ 16kHz
-    MAX_BUFFER = 960000        # 60秒 @ 16kHz
+    # Constants
+    SILENCE_THRESHOLD = 32000  # 2 seconds @ 16kHz
+    MAX_BUFFER = 960000        # 60 seconds @ 16kHz
+
 class Qwen3ASRService:
     async def _ensure_engine(self, ctx: ConnectionContext) -> Qwen3ASREngine:
         if ctx.engine is not None:
@@ -100,16 +101,16 @@ class Qwen3ASRService:
 
         runtime_router = get_runtime_router()
         model = validate_realtime_model_id("qwen3-asr")
-        logger.info(f"使用 Qwen3-ASR 模型: {model}")
+        logger.info(f"Using Qwen3-ASR model: {model}")
 
         ctx.engine_lease = await runtime_router.acquire_engine(model)
         engine = ctx.engine_lease.engine
         if not isinstance(engine, Qwen3ASREngine):
-            raise Exception("当前模型不是 Qwen3-ASR")
+            raise Exception("Current model is not Qwen3-ASR")
         if not engine.supports_realtime:
             raise Exception(
-                f"当前设备 {engine.device} 不支持 Qwen3-ASR 实时流式识别；"
-                "当前仅支持 CUDA vLLM 与 CPU Rust 路径"
+                f"Current device {engine.device} does not support Qwen3-ASR realtime streaming recognition; "
+                "Currently only CUDA vLLM and CPU Rust paths are supported"
             )
 
         ctx.engine = engine
@@ -122,11 +123,11 @@ class Qwen3ASRService:
         return ctx.total_samples >= ctx.MAX_BUFFER or ctx.silence_samples >= ctx.SILENCE_THRESHOLD
 
     async def _truncate(self, websocket: WebSocket, ctx: ConnectionContext, task_id: str, reason: str):
-        """执行截断并重置状态"""
+        """Execute truncation and reset state"""
         try:
             engine = await self._ensure_engine(ctx)
 
-            # 处理剩余音频
+            # Process remaining audio
             if len(ctx.audio_buffer) > 0:
                 ctx.streaming_state = await run_sync(
                     engine.streaming_transcribe, ctx.audio_buffer, ctx.streaming_state
@@ -137,7 +138,7 @@ class Qwen3ASRService:
             )
 
             segment_text = ctx.streaming_state.last_text or ""
-            is_valid = len(segment_text.strip()) >= 3  # 过滤短语气词
+            is_valid = len(segment_text.strip()) >= 3  # Filter short interjections
 
             if is_valid:
                 ctx.confirmed_segments.append({
@@ -164,11 +165,11 @@ class Qwen3ASRService:
                 })
 
                 ctx.segment_index += 1
-                logger.info(f"[{task_id}] 截断完成，新段落 {ctx.segment_index}")
+                logger.info(f"[{task_id}] Truncation completed, new segment {ctx.segment_index}")
             else:
-                logger.debug(f"[{task_id}] 段落太短已过滤: '{segment_text}'")
+                logger.debug(f"[{task_id}] Segment too short, filtered: '{segment_text}'")
 
-            # 重置状态
+            # Reset state
             ctx.audio_buffer = np.array([], dtype=np.float32)
             ctx.silence_samples = 0
             ctx.total_samples = 0
@@ -188,7 +189,7 @@ class Qwen3ASRService:
                 })
 
         except Exception as e:
-            logger.error(f"[{task_id}] 截断失败: {e}")
+            logger.error(f"[{task_id}] Truncation failed: {e}")
             raise
 
     async def _send_error(self, websocket: WebSocket, message: str, task_id: str, code: str = "DEFAULT_SERVER_ERROR"):
@@ -200,16 +201,16 @@ class Qwen3ASRService:
             pass
 
     async def handle_connection(self, websocket: WebSocket, task_id: str):
-        """处理 WebSocket 连接（安全修复：先鉴权后接受）"""
-        # 安全修复：在 accept() 前验证 token，防止未授权连接
+        """Handle WebSocket connection (security fix: authenticate before accept)"""
+        # Security fix: verify token before accept() to prevent unauthorized connections
         from ...core.security import extract_websocket_token, validate_token_value
         
         token = extract_websocket_token(websocket)
         is_valid_token = validate_token_value(token)
         
         if not is_valid_token:
-            logger.warning(f"[{task_id}] WebSocket 鉴权失败")
-            # 发送错误后直接关闭，不接受连接
+            logger.warning(f"[{task_id}] WebSocket authentication failed")
+            # Send error then close directly, don't accept connection
             await websocket.send_json({
                 "type": "error",
                 "task_id": task_id,
@@ -218,9 +219,9 @@ class Qwen3ASRService:
             await websocket.close(code=4001)
             return
         
-        # 鉴权通过，接受连接
+        # Authentication passed, accept connection
         await websocket.accept()
-        logger.info(f"[{task_id}] Qwen3 WebSocket 连接已建立（已鉴权）")
+        logger.info(f"[{task_id}] Qwen3 WebSocket connection established (authenticated)")
 
         ctx = ConnectionContext()
 
@@ -234,7 +235,7 @@ class Qwen3ASRService:
 
                     if msg_type == "start":
                         if ctx.state != ConnectionState.READY:
-                            await self._send_error(websocket, "识别已在进行中", task_id, "INVALID_STATE")
+                            await self._send_error(websocket, "Recognition already in progress", task_id, "INVALID_STATE")
                             continue
 
                         payload = data.get("payload", {})
@@ -259,7 +260,7 @@ class Qwen3ASRService:
 
                         await websocket.send_json({"type": "started", "task_id": task_id, "params": ctx.params})
                         ctx.state = ConnectionState.STARTED
-                        logger.info(f"[{task_id}] 识别已启动: {ctx.params}")
+                        logger.info(f"[{task_id}] Recognition started: {ctx.params}")
 
                     elif msg_type == "stop":
                         if ctx.state in (ConnectionState.STARTED, ConnectionState.STREAMING):
@@ -267,11 +268,11 @@ class Qwen3ASRService:
                         break
 
                     else:
-                        await self._send_error(websocket, f"未知消息类型: {msg_type}", task_id, "INVALID_MESSAGE")
+                        await self._send_error(websocket, f"Unknown message type: {msg_type}", task_id, "INVALID_MESSAGE")
 
                 elif "bytes" in message:
                     if ctx.state not in (ConnectionState.STARTED, ConnectionState.STREAMING):
-                        await self._send_error(websocket, "请先发送 start", task_id, "INVALID_STATE")
+                        await self._send_error(websocket, "Please send start first", task_id, "INVALID_STATE")
                         continue
 
                     audio = _convert_audio(message["bytes"], ctx.params["format"], ctx.params["sample_rate"])
@@ -280,13 +281,13 @@ class Qwen3ASRService:
 
                     ctx.total_samples += len(audio)
 
-                    # VAD 检测
+                    # VAD detection
                     if self._has_voice(audio):
                         ctx.silence_samples = 0
                     else:
                         ctx.silence_samples += len(audio)
 
-                    # 检查截断
+                    # Check truncation
                     if self._need_truncate(ctx):
                         reason = "silence" if ctx.silence_samples >= ctx.SILENCE_THRESHOLD else "max_duration"
                         await self._truncate(websocket, ctx, task_id, reason)
@@ -294,7 +295,7 @@ class Qwen3ASRService:
                     else:
                         ctx.audio_buffer = np.concatenate([ctx.audio_buffer, audio])
 
-                    # 处理完整 chunks
+                    # Process complete chunks
                     chunk_size = int(ctx.params["chunk_size_sec"] * 16000)
                     results = []
 
@@ -331,9 +332,9 @@ class Qwen3ASRService:
                         ctx.state = ConnectionState.STREAMING
 
         except WebSocketDisconnect:
-            logger.info(f"[{task_id}] WebSocket 断开")
+            logger.info(f"[{task_id}] WebSocket disconnected")
         except Exception as e:
-            logger.error(f"[{task_id}] 连接错误: {e}")
+            logger.error(f"[{task_id}] Connection error: {e}")
             await self._send_error(websocket, str(e), task_id)
         finally:
             stream_handle = getattr(getattr(ctx, "streaming_state", None), "internal_state", None)
@@ -343,7 +344,7 @@ class Qwen3ASRService:
 
             if ctx.engine_lease is not None:
                 await ctx.engine_lease.close()
-            logger.info(f"[{task_id}] 连接已关闭")
+            logger.info(f"[{task_id}] Connection closed")
 
     async def _stop(self, websocket: WebSocket, ctx: ConnectionContext, task_id: str):
         try:
@@ -383,24 +384,24 @@ class Qwen3ASRService:
                 },
             })
 
-            logger.info(f"[{task_id}] 识别完成，共 {len(ctx.confirmed_segments)} 段落")
+            logger.info(f"[{task_id}] Recognition completed, {len(ctx.confirmed_segments)} segments in total")
 
         except Exception as e:
-            logger.error(f"[{task_id}] 结束识别失败: {e}")
-            await self._send_error(websocket, f"结束识别失败: {e}", task_id)
+            logger.error(f"[{task_id}] End recognition failed: {e}")
+            await self._send_error(websocket, f"End recognition failed: {e}", task_id)
 
 
-# 全局服务实例
+# Global service instance
 _qwen3_service = Qwen3ASRService()
 
 
 @router.websocket("/qwen")
 async def qwen_asr_websocket(websocket: WebSocket, task_id: Optional[str] = None):
-    """Qwen3-ASR WebSocket 流式识别端点"""
+    """Qwen3-ASR WebSocket streaming recognition endpoint"""
     if task_id is None:
         task_id = str(uuid.uuid4())[:8]
     
-    # 鉴权检查
+    # Authentication check
     from ...core.security import validate_websocket_token
     result, message = validate_websocket_token(websocket, task_id)
     if not result:

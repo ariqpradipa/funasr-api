@@ -53,7 +53,7 @@ def get_active_qwen_model(all_model_ids: Optional[list[str]] = None) -> str:
     model_ids = all_model_ids or load_supported_model_ids()
     qwen_model = detect_qwen_model_by_vram(model_ids)
     if not qwen_model:
-        raise RuntimeError("当前环境未找到可运行的 Qwen3-ASR 模型")
+        raise RuntimeError("No runnable Qwen3-ASR model found for current environment")
     return qwen_model
 
 

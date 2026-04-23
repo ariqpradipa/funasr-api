@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-全局VAD/PUNC模型管理模块
-提供线程安全的全局模型实例管理
+Global VAD/PUNC Model Management Module
+Provides thread-safe global model instance management
 """
 
 import logging
@@ -15,53 +15,53 @@ from app.infrastructure import resolve_model_path
 logger = logging.getLogger(__name__)
 
 
-# 全局语音活动检测(VAD)模型缓存（避免重复加载）
+# Global Voice Activity Detection (VAD) model cache (avoid repeated loading)
 _global_vad_model = None
 _vad_model_lock = threading.Lock()
-_vad_inference_lock = threading.Lock()  # 推理互斥锁，防止并发状态混乱
+_vad_inference_lock = threading.Lock()  # Inference mutex to prevent concurrent state confusion
 
-# 全局标点符号模型缓存（避免重复加载）
+# Global punctuation model cache (avoid repeated loading)
 _global_punc_model = None
 _punc_model_lock = threading.Lock()
-_punc_inference_lock = threading.Lock()  # 推理互斥锁，防止并发状态混乱
+_punc_inference_lock = threading.Lock()  # Inference mutex to prevent concurrent state confusion
 
-# 全局实时标点符号模型缓存（避免重复加载）
+# Global realtime punctuation model cache (avoid repeated loading)
 _global_punc_realtime_model = None
 _punc_realtime_model_lock = threading.Lock()
-_punc_realtime_inference_lock = threading.Lock()  # 推理互斥锁，防止并发状态混乱
+_punc_realtime_inference_lock = threading.Lock()  # Inference mutex to prevent concurrent state confusion
 
 
 def _resolve_device(device: str) -> str:
-    """解析设备字符串，将 auto 转换为实际的设备"""
+    """Resolve device string, converting auto to actual device."""
     from app.core.device import detect_device
 
     return detect_device(device)
 
 
 def get_global_vad_model(device: str):
-    """获取全局语音活动检测(VAD)模型实例（线程安全，双重检查锁定）"""
+    """Get global Voice Activity Detection (VAD) model instance (thread-safe, double-check locking)."""
     global _global_vad_model
 
     if _global_vad_model is None:
         with _vad_model_lock:
             if _global_vad_model is None:
                 try:
-                    # 解析模型路径：优先使用本地缓存
+                    # Resolve model path: prefer local cache
                     resolved_vad_path = resolve_model_path(settings.VAD_MODEL)
-                    logger.info(f"正在加载全局语音活动检测(VAD)模型: {resolved_vad_path}")
+                    logger.info(f"Loading global Voice Activity Detection (VAD) model: {resolved_vad_path}")
 
-                    # 解析 auto 设备
+                    # Resolve auto device
                     resolved_device = _resolve_device(device)
 
                     _global_vad_model = AutoModel(
                         model=resolved_vad_path,
                         device=resolved_device,
-                        speech_noise_thres=0.6,  # VAD 语音噪声阈值（FunASR默认0.6，设为0.7稍微严格一些，分段更碎）
+                        speech_noise_thres=0.6,  # VAD speech noise threshold (FunASR default 0.6, 0.7 is slightly stricter, more fragmented segmentation)
                         **settings.FUNASR_AUTOMODEL_KWARGS,
                     )
-                    logger.info("全局语音活动检测(VAD)模型加载成功 (speech_noise_thres=0.6)")
+                    logger.info("Global Voice Activity Detection (VAD) model loaded successfully (speech_noise_thres=0.6)")
                 except Exception as e:
-                    logger.error(f"全局语音活动检测(VAD)模型加载失败: {str(e)}")
+                    logger.error(f"Global Voice Activity Detection (VAD) model load failed: {str(e)}")
                     _global_vad_model = None
                     raise
 
@@ -69,23 +69,23 @@ def get_global_vad_model(device: str):
 
 
 def get_vad_inference_lock():
-    """获取VAD模型推理锁（线程安全）"""
+    """Get VAD model inference lock (thread-safe)."""
     return _vad_inference_lock
 
 
 def get_global_punc_model(device: str):
-    """获取全局标点符号模型实例（离线版，线程安全，双重检查锁定）"""
+    """Get global punctuation model instance (offline version, thread-safe, double-check locking)."""
     global _global_punc_model
 
     if _global_punc_model is None:
         with _punc_model_lock:
             if _global_punc_model is None:
                 try:
-                    # 解析模型路径：优先使用本地缓存
+                    # Resolve model path: prefer local cache
                     resolved_punc_path = resolve_model_path(settings.PUNC_MODEL)
-                    logger.info(f"正在加载全局标点符号模型（离线）: {resolved_punc_path}")
+                    logger.info(f"Loading global punctuation model (offline): {resolved_punc_path}")
 
-                    # 解析 auto 设备
+                    # Resolve auto device
                     resolved_device = _resolve_device(device)
 
                     _global_punc_model = AutoModel(
@@ -93,9 +93,9 @@ def get_global_punc_model(device: str):
                         device=resolved_device,
                         **settings.FUNASR_AUTOMODEL_KWARGS,
                     )
-                    logger.info("全局标点符号模型（离线）加载成功")
+                    logger.info("Global punctuation model (offline) loaded successfully")
                 except Exception as e:
-                    logger.error(f"全局标点符号模型（离线）加载失败: {str(e)}")
+                    logger.error(f"Global punctuation model (offline) load failed: {str(e)}")
                     _global_punc_model = None
                     raise
 
@@ -103,23 +103,23 @@ def get_global_punc_model(device: str):
 
 
 def get_punc_inference_lock():
-    """获取PUNC模型推理锁（线程安全）"""
+    """Get PUNC model inference lock (thread-safe)."""
     return _punc_inference_lock
 
 
 def get_global_punc_realtime_model(device: str):
-    """获取全局实时标点符号模型实例（线程安全，双重检查锁定）"""
+    """Get global realtime punctuation model instance (thread-safe, double-check locking)."""
     global _global_punc_realtime_model
 
     if _global_punc_realtime_model is None:
         with _punc_realtime_model_lock:
             if _global_punc_realtime_model is None:
                 try:
-                    # 解析模型路径：优先使用本地缓存
+                    # Resolve model path: prefer local cache
                     resolved_punc_realtime_path = resolve_model_path(settings.PUNC_REALTIME_MODEL)
-                    logger.info(f"正在加载全局标点符号模型（实时）: {resolved_punc_realtime_path}")
+                    logger.info(f"Loading global punctuation model (realtime): {resolved_punc_realtime_path}")
 
-                    # 解析 auto 设备
+                    # Resolve auto device
                     resolved_device = _resolve_device(device)
 
                     _global_punc_realtime_model = AutoModel(
@@ -127,9 +127,9 @@ def get_global_punc_realtime_model(device: str):
                         device=resolved_device,
                         **settings.FUNASR_AUTOMODEL_KWARGS,
                     )
-                    logger.info("全局标点符号模型（实时）加载成功")
+                    logger.info("Global punctuation model (realtime) loaded successfully")
                 except Exception as e:
-                    logger.error(f"全局标点符号模型（实时）加载失败: {str(e)}")
+                    logger.error(f"Global punctuation model (realtime) load failed: {str(e)}")
                     _global_punc_realtime_model = None
                     raise
 
@@ -137,5 +137,5 @@ def get_global_punc_realtime_model(device: str):
 
 
 def get_punc_realtime_inference_lock():
-    """获取实时PUNC模型推理锁（线程安全）"""
+    """Get realtime PUNC model inference lock (thread-safe)."""
     return _punc_realtime_inference_lock

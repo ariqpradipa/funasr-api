@@ -71,11 +71,11 @@ def validate_realtime_model_id(model_id: Optional[str]) -> str:
         active_qwen_model = get_active_qwen_model_id()
         if active_qwen_model.startswith("qwen") and active_qwen_model in available_models:
             return active_qwen_model
-        raise InvalidParameterException("当前环境未启用 Qwen3-ASR 模型")
+        raise InvalidParameterException("Qwen3-ASR model not enabled for current environment")
 
     if model_id not in available_models:
         raise InvalidParameterException(
-            f"不支持的模型ID: {model_id}。可用模型: {', '.join(available_models)}"
+            f"Unsupported model ID: {model_id}. Available models: {', '.join(available_models)}"
         )
 
     return model_id

@@ -76,7 +76,7 @@ class StartupDashboard(App[int]):
             f"FunASR-API | http://{settings.HOST}:{settings.PORT} | device={settings.DEVICE} | workers=1",
             id="summary",
         )
-        yield Static("准备启动...", id="status")
+        yield Static("Preparing to start...", id="status")
         yield ProgressBar(total=1, show_eta=False, id="progress")
         yield RichLog(id="log", wrap=False, markup=False, highlight=False)
         yield Footer()
@@ -99,13 +99,13 @@ class StartupDashboard(App[int]):
                 self._log_message(line, stream="stdout")
 
         if not preflight_ok:
-            self._log_message("模型 preflight 失败，启动终止", stream="stderr")
-            self._set_status("preflight 失败")
+            self._log_message("Model preflight failed, startup aborted", stream="stderr")
+            self._set_status("Preflight failed")
             self._exit_code = 1
             self.exit(self._exit_code)
             return
 
-        self._set_status("启动服务子进程...")
+        self._set_status("Starting service subprocess...")
         env = os.environ.copy()
         env["FUNASR_TUI_CHILD"] = "1"
         env["FUNASR_BOOT_EVENTS"] = "1"
@@ -134,10 +134,10 @@ class StartupDashboard(App[int]):
 
         self._exit_code = return_code
         if return_code == 0:
-            self._set_status("服务已停止")
+            self._set_status("Service stopped")
         else:
-            self._set_status(f"服务异常退出，exit={return_code}")
-            self._log_message(f"服务异常退出，exit={return_code}", stream="stderr")
+            self._set_status(f"Service exited unexpectedly, exit={return_code}")
+            self._log_message(f"Service exited unexpectedly, exit={return_code}", stream="stderr")
 
         self.exit(self._exit_code)
 
@@ -177,7 +177,7 @@ class StartupDashboard(App[int]):
                     phase=self._current_phase,
                     step=0,
                     total=total,
-                    message=str(payload.get("message") or payload.get("phase") or "启动中"),
+                    message=str(payload.get("message") or payload.get("phase") or "Starting"),
                 )
             )
             return
@@ -192,7 +192,7 @@ class StartupDashboard(App[int]):
                     phase=self._current_phase,
                     step=step,
                     total=total,
-                    message=str(payload.get("message") or "处理中"),
+                    message=str(payload.get("message") or "Processing"),
                 )
             )
             return
@@ -207,7 +207,7 @@ class StartupDashboard(App[int]):
                     phase=self._current_phase,
                     step=step,
                     total=total,
-                    message=str(payload.get("message") or "完成"),
+                    message=str(payload.get("message") or "Done"),
                 )
             )
             return
@@ -215,13 +215,13 @@ class StartupDashboard(App[int]):
         if event == "ready":
             progress.update(total=1, progress=1)
             self._service_ready = True
-            self._set_status(str(payload.get("message") or "服务已就绪"))
-            self._log_message(str(payload.get("message") or "服务已就绪"), stream="stdout", style="bold green")
+            self._set_status(str(payload.get("message") or "Service ready"))
+            self._log_message(str(payload.get("message") or "Service ready"), stream="stdout", style="bold green")
             return
 
         if event == "error":
-            self._set_status(str(payload.get("message") or "启动失败"))
-            self._log_message(str(payload.get("message") or "启动失败"), stream="stderr")
+            self._set_status(str(payload.get("message") or "Startup failed"))
+            self._log_message(str(payload.get("message") or "Startup failed"), stream="stderr")
 
     def _set_status(self, message: str) -> None:
         self.query_one("#status", Static).update(message)
@@ -260,7 +260,7 @@ class StartupDashboard(App[int]):
         if self._proc is None or self._proc.returncode is not None:
             return
 
-        self._set_status("正在停止服务...")
+        self._set_status("Stopping service...")
         self._proc.send_signal(signal.SIGINT)
         try:
             await asyncio.wait_for(self._proc.wait(), timeout=5)

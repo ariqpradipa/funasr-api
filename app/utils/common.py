@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-通用工具函数
-包含任务ID生成、参数验证等通用功能
+Common Utilities
+Contains task ID generation, parameter validation, and other common features
 """
 
 import uuid
@@ -12,19 +12,19 @@ from typing import Optional
 
 
 def generate_task_id(prefix: str = "") -> str:
-    """生成唯一的任务ID
+    """Generate unique task ID
 
     Args:
-        prefix: 任务ID前缀
+        prefix: Task ID prefix
 
     Returns:
-        生成的任务ID
+        Generated task ID
     """
     timestamp = str(int(time.time() * 1000))
     random_id = str(uuid.uuid4()).replace("-", "")
     combined = timestamp + random_id
 
-    # 使用MD5哈希生成32位字符串
+    # Use MD5 hash to generate 32-character string
     task_id = hashlib.md5(combined.encode()).hexdigest()
 
     if prefix:
@@ -33,45 +33,45 @@ def generate_task_id(prefix: str = "") -> str:
 
 
 def validate_text_input(text: str, max_length: int = 10000) -> tuple[bool, str]:
-    """验证输入文本
+    """Validate input text
 
     Args:
-        text: 待验证的文本
-        max_length: 最大长度限制
+        text: Text to validate
+        max_length: Maximum length limit
 
     Returns:
-        (is_valid, message): 验证结果和消息
+        (is_valid, message): Validation result and message
     """
     if not text or not text.strip():
-        return False, "文本内容不能为空"
+        return False, "Text content cannot be empty"
 
     text = text.strip()
 
     if len(text) > max_length:
-        return False, f"文本长度超过限制，最大支持{max_length}个字符"
+        return False, f"Text length exceeds limit, maximum supported {max_length} characters"
 
-    # 检查是否包含有效字符
+    # Check if contains valid characters
     if not re.search(r"[\u4e00-\u9fff\w\s]", text):
-        return False, "文本内容无效，请输入有效的中文、英文或数字"
+        return False, "Invalid text content, please enter valid Chinese, English, or numbers"
 
-    return True, "验证通过"
+    return True, "Validation passed"
 
 
 def parse_language_code(lang_code: Optional[str]) -> str:
-    """解析语言代码
+    """Parse language code
 
     Args:
-        lang_code: 语言代码（如 zh, zh-cn, en, ja等）
+        lang_code: Language code (e.g., zh, zh-cn, en, ja, etc.)
 
     Returns:
-        标准化的语言代码
+        Standardized language code
     """
     if not lang_code:
-        return "zh"  # 默认中文
+        return "zh"  # Default Chinese
 
     lang_code = lang_code.lower().strip()
 
-    # 语言代码映射
+    # Language code mapping
     lang_mapping = {
         "zh": "zh",
         "zh-cn": "zh",
@@ -84,7 +84,7 @@ def parse_language_code(lang_code: Optional[str]) -> str:
         "jp": "jp",
         "ko": "kr",
         "kr": "kr",
-        "yue": "yue",  # 粤语
+        "yue": "yue",  # Cantonese
     }
 
     return lang_mapping.get(lang_code, "zh")

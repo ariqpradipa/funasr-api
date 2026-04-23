@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
 """
-服务层模块
-包含业务逻辑和模型管理
+Service Layer Module
+Contains business logic and model management
 """

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-OpenAI 兼容 API
-实现 OpenAI Audio API 规范，兼容 OpenAI SDK 和第三方客户端
+OpenAI Compatible API
+Implements OpenAI Audio API specification, compatible with OpenAI SDK and third-party clients
 """
 
 import asyncio
@@ -34,7 +34,7 @@ router = APIRouter(prefix="/v1", tags=["OpenAI Compatible"])
 HEARTBEAT_INTERVAL_SECONDS = 15.0
 
 
-# ============= 枚举类型 =============
+# ============= Enum Types =============
 
 class ResponseFormat(str, Enum):
     JSON = "json"
@@ -44,10 +44,10 @@ class ResponseFormat(str, Enum):
     VTT = "vtt"
 
 
-# ============= 响应模型 =============
+# ============= Response Models =============
 
 class TranscriptionSegment(BaseModel):
-    """转写分段"""
+    """Transcription segment"""
     id: int
     seek: int = 0
     start: float
@@ -58,23 +58,23 @@ class TranscriptionSegment(BaseModel):
     avg_logprob: float = 0.0
     compression_ratio: float = 0.0
     no_speech_prob: float = 0.0
-    speaker: Optional[str] = Field(default=None, description="说话人ID")
+    speaker: Optional[str] = Field(default=None, description="Speaker ID")
 
 
 class TranscriptionWord(BaseModel):
-    """转写词级别信息"""
+    """Transcription word-level information"""
     word: str
     start: float
     end: float
 
 
 class TranscriptionResponse(BaseModel):
-    """简单转写响应 (json 格式)"""
+    """Simple transcription response (json format)"""
     text: str
 
 
 class VerboseTranscriptionResponse(BaseModel):
-    """详细转写响应 (verbose_json 格式)"""
+    """Detailed transcription response (verbose_json format)"""
     task: str = "transcribe"
     language: str
     duration: float
@@ -84,7 +84,7 @@ class VerboseTranscriptionResponse(BaseModel):
 
 
 class ModelObject(BaseModel):
-    """模型对象"""
+    """Model object"""
     id: str
     object: str = "model"
     created: int = Field(default_factory=lambda: int(time.time()))
@@ -92,15 +92,15 @@ class ModelObject(BaseModel):
 
 
 class ModelsResponse(BaseModel):
-    """模型列表响应"""
+    """Model list response"""
     object: str = "list"
     data: List[ModelObject]
 
 
-# ============= 辅助函数 =============
+# ============= Helper Functions =============
 
 def format_timestamp_srt(seconds: float) -> str:
-    """格式化时间戳为 SRT 格式 (HH:MM:SS,mmm)"""
+    """Format timestamp to SRT format (HH:MM:SS,mmm)"""
     hours = int(seconds // 3600)
     minutes = int((seconds % 3600) // 60)
     secs = int(seconds % 60)
@@ -109,7 +109,7 @@ def format_timestamp_srt(seconds: float) -> str:
 
 
 def format_timestamp_vtt(seconds: float) -> str:
-    """格式化时间戳为 VTT 格式 (HH:MM:SS.mmm)"""
+    """Format timestamp to VTT format (HH:MM:SS.mmm)"""
     hours = int(seconds // 3600)
     minutes = int((seconds % 3600) // 60)
     secs = int(seconds % 60)
@@ -118,7 +118,7 @@ def format_timestamp_vtt(seconds: float) -> str:
 
 
 def generate_srt(segments: List[TranscriptionSegment]) -> str:
-    """生成 SRT 字幕格式"""
+    """Generate SRT subtitle format"""
     lines = []
     for i, seg in enumerate(segments, 1):
         start = format_timestamp_srt(seg.start)
@@ -134,7 +134,7 @@ def generate_srt(segments: List[TranscriptionSegment]) -> str:
 
 
 def generate_vtt(segments: List[TranscriptionSegment]) -> str:
-    """生成 WebVTT 字幕格式"""
+    """Generate WebVTT subtitle format"""
     lines = ["WEBVTT", ""]
     for seg in segments:
         start = format_timestamp_vtt(seg.start)
@@ -149,7 +149,7 @@ def generate_vtt(segments: List[TranscriptionSegment]) -> str:
 
 
 def detect_language(text: str, language: Optional[str]) -> str:
-    """检测识别语言。"""
+    """Detect recognition language."""
     if language:
         return language
 
@@ -167,7 +167,7 @@ def build_transcription_payload(
     audio_duration: float,
     language: Optional[str],
 ) -> tuple[object, int, int]:
-    """构建 OpenAI 转写响应载荷，并返回 segments / words 计数。"""
+    """Build OpenAI transcription response payload, return segments / words count."""
     segments: List[TranscriptionSegment] = []
     words: List[TranscriptionWord] = []
 
@@ -243,7 +243,7 @@ def create_heartbeat_streaming_response(
     language: Optional[str],
     cleanup_callback,
 ) -> StreamingResponse:
-    """为长耗时 JSON 响应生成带心跳的流式输出。"""
+    """Generate heartbeat streaming response for long-running JSON responses."""
 
     async def response_stream():
         inference_task = asyncio.create_task(inference_coro)
@@ -261,13 +261,13 @@ def create_heartbeat_streaming_response(
 
                 heartbeat_count += 1
                 logger.info(
-                    "[OpenAI API] 发送响应心跳: "
+                    "[OpenAI API] Sending response heartbeat: "
                     f"format={response_format}, heartbeat_count={heartbeat_count}"
                 )
                 yield b" \n"
 
             asr_result = await inference_task
-            logger.info(f"[OpenAI API] 识别完成: {len(asr_result.text)} 字符")
+            logger.info(f"[OpenAI API] Recognition completed: {len(asr_result.text)} characters")
 
             payload, segments_count, words_count = build_transcription_payload(
                 response_format=response_format,
@@ -282,7 +282,7 @@ def create_heartbeat_streaming_response(
             ).encode("utf-8")
 
             logger.info(
-                "[OpenAI API] 准备发送 JSON 响应: "
+                "[OpenAI API] Preparing JSON response: "
                 f"format={response_format}, "
                 f"segments={segments_count}, "
                 f"words={words_count}, "
@@ -303,50 +303,50 @@ def create_heartbeat_streaming_response(
     )
 
 
-# ============= API 端点 =============
+# ============= API Endpoints =============
 
 def _get_openai_model_description() -> str:
-    """获取动态的模型描述"""
+    """Get dynamic model description"""
     available_models = get_offline_model_ids()
     default_model = get_default_offline_model_id()
 
     model_descriptions = {
-        "qwen3-asr-1.7b": "Qwen3-ASR 1.7B，52 种语言，vLLM 高性能",
-        "qwen3-asr-0.6b": "Qwen3-ASR 0.6B，轻量版，适合小显存环境",
-        "qwen3-asr": "自动路由到当前已启动的 Qwen3-ASR 版本",
+        "qwen3-asr-1.7b": "Qwen3-ASR 1.7B, 52 languages, vLLM high performance",
+        "qwen3-asr-0.6b": "Qwen3-ASR 0.6B, lightweight version, suitable for low VRAM environments",
+        "qwen3-asr": "Automatically route to currently started Qwen3-ASR version",
     }
 
-    # 构建表格行
+    # Build table rows
     table_rows = []
     for m in available_models:
         desc = model_descriptions.get(m, "")
         if m == default_model:
-            desc += "（默认）"
+            desc += " (default)"
         table_rows.append(f"| `{m}` | {desc} |")
 
-    return f"""返回当前可用的离线 Qwen3-ASR 模型列表（OpenAI `/v1/models` 兼容）。
+    return f"""Return currently available offline Qwen3-ASR models (OpenAI `/v1/models` compatible).
 
-**可用离线模型：**
+**Available Offline Models:**
 
-| 模型 ID | 说明 |
-|---------|------|
+| Model ID | Description |
+|----------|-------------|
 {chr(10).join(table_rows)}
 
-**兼容性说明：**
-- `whisper-1` 等 OpenAI 模型 ID 会自动映射到默认模型
-- 支持 OpenAI SDK 和第三方客户端调用
-- 当前默认模型根据显存自动选择：<32GB 用 0.6b，>=32GB 用 1.7b
+**Compatibility Notes:**
+- OpenAI model IDs like `whisper-1` will automatically map to the default model
+- Supports OpenAI SDK and third-party client calls
+- Current default model is automatically selected based on VRAM: <32GB uses 0.6b, >=32GB uses 1.7b
 """
 
 
 @router.get(
     "/models",
     response_model=ModelsResponse,
-    summary="列出可用离线模型",
+    summary="List Available Offline Models",
     description=_get_openai_model_description(),
 )
 async def list_models(request: Request):
-    """列出可用离线模型 (OpenAI 兼容)"""
+    """List available offline models (OpenAI compatible)"""
     result, _ = validate_openai_token(request)
     if not result:
         response_data = create_error_response(
@@ -356,7 +356,7 @@ async def list_models(request: Request):
         return JSONResponse(content=response_data, status_code=401)
 
     try:
-        # 使用动态模型列表
+        # Use dynamic model list
         model_ids = get_offline_model_ids()
 
         model_objects = []
@@ -368,69 +368,69 @@ async def list_models(request: Request):
 
         return ModelsResponse(data=model_objects)
     except Exception as e:
-        logger.error(f"获取模型列表失败: {e}")
+        logger.error(f"Failed to get model list: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
 def _get_transcription_description() -> str:
-    """获取动态的转写端点描述"""
-    return f"""将音频文件转写为文本（完全兼容 OpenAI Audio API）。
+    """Get dynamic transcription endpoint description"""
+    return f"""Transcribe audio files to text (fully compatible with OpenAI Audio API).
 
-**支持的音频格式与常见含音轨视频容器：**
+**Supported Audio Formats and Common Video Containers with Audio Tracks:**
 `mp3`, `mp4`, `mpeg`, `mpga`, `m4a`, `wav`, `webm`, `flac`, `ogg`, `amr`, `pcm`, `mov`, `mkv`, `avi`
 
-**音频输入方式：**
-1. **文件上传**：通过 `file` 参数上传音频/视频文件（标准 OpenAI 方式）
-2. **URL 下载**：通过 `audio_address` 参数提供音频/视频文件 URL（HTTP/HTTPS）
+**Audio Input Methods:**
+1. **File Upload**: Upload audio/video file via `file` parameter (standard OpenAI method)
+2. **URL Download**: Provide audio/video file URL via `audio_address` parameter (HTTP/HTTPS)
 
-如果同时提供 `file` 和 `audio_address`，服务会优先使用 `file`，并忽略 `audio_address`。
+If both `file` and `audio_address` are provided, the service will prioritize `file` and ignore `audio_address`.
 
-**文件大小限制：**
-- 最大支持 {settings.MAX_AUDIO_SIZE // (1024 * 1024)}MB（可通过 `MAX_AUDIO_SIZE` 环境变量配置）
-- OpenAI 原生限制为 25MB
+**File Size Limit:**
+- Maximum support {settings.MAX_AUDIO_SIZE // (1024 * 1024)}MB (configurable via `MAX_AUDIO_SIZE` environment variable)
+- OpenAI native limit is 25MB
 
-**说话人分离：**
-- 默认开启 (`enable_speaker_diarization=true`)
-- 启用后 `verbose_json` 格式的 segments 会包含 `speaker` 字段（如 "说话人1"）
-- 可设置 `enable_speaker_diarization=false` 关闭
+**Speaker Diarization:**
+- Enabled by default (`enable_speaker_diarization=true`)
+- When enabled, `verbose_json` format segments will include `speaker` field (e.g., "Speaker 1")
+- Can be disabled by setting `enable_speaker_diarization=false`
 
-**输出格式：**
-| 格式 | Content-Type | 说明 |
-|------|-------------|------|
-| `json` | application/json | 简单 JSON，仅含 text 字段（默认） |
-| `text` | text/plain | 纯文本 |
-| `verbose_json` | application/json | 详细 JSON，含时间戳、分段和说话人 |
-| `srt` | text/plain | SRT 字幕格式 |
-| `vtt` | text/vtt | WebVTT 字幕格式 |
+**Output Formats:**
+| Format | Content-Type | Description |
+|--------|-------------|-------------|
+| `json` | application/json | Simple JSON, only contains text field (default) |
+| `text` | text/plain | Plain text |
+| `verbose_json` | application/json | Detailed JSON with timestamps, segments and speakers |
+| `srt` | text/plain | SRT subtitle format |
+| `vtt` | text/vtt | WebVTT subtitle format |
 
-**模型选择：**
-- 离线路径固定使用当前服务启用的唯一 Qwen3-ASR 模型
-- 客户端兼容性字段 `model` 若继续上传，将被忽略
-- `/v1/models` 仍可用于查看当前服务端实际在线模型
+**Model Selection:**
+- Offline path always uses the currently enabled single Qwen3-ASR model
+- Client compatibility field `model` will be ignored if provided
+- `/v1/models` can still be used to view currently active server-side models
 
-**暂不支持的参数：**
-`prompt`、`temperature`、`timestamp_granularities` 参数已保留但暂不生效
+**Unsupported Parameters:**
+`prompt`, `temperature`, `timestamp_granularities` parameters are reserved but not currently effective
 """
 
 
 @router.post(
     "/audio/transcriptions",
-    summary="音频转写",
+    summary="Audio Transcription",
     description=_get_transcription_description(),
     responses={
         200: {
-            "description": "转写成功",
+            "description": "Transcription successful",
             "content": {
                 "application/json": {
-                    "example": {"text": "今天天气不错，明天可能会下雨。"}
+                    "example": {"text": "Today is a nice day, it might rain tomorrow."}
                 },
                 "text/plain": {
-                    "example": "今天天气不错，明天可能会下雨。"
+                    "example": "Today is a nice day, it might rain tomorrow."
                 },
             },
         },
         400: {
-            "description": "请求错误",
+            "description": "Bad request",
             "content": {
                 "application/json": {
                     "example": {
@@ -444,7 +444,7 @@ def _get_transcription_description() -> str:
             },
         },
         401: {
-            "description": "认证失败",
+            "description": "Authentication failed",
             "content": {
                 "application/json": {
                     "example": {
@@ -461,75 +461,75 @@ def _get_transcription_description() -> str:
 )
 async def create_transcription(
     request: Request,
-    # 1. 音频输入（二选一）
+    # 1. Audio input (choose one)
     file: Optional[UploadFile] = File(
         default=None,
-        description="要转写的音频/视频文件。若同时提供 audio_address，服务会优先使用这里上传的文件"
+        description="Audio/video file to transcribe. If audio_address is also provided, content uploaded here will be prioritized"
     ),
     audio_address: Optional[str] = Form(
         default=None,
-        description="音频/视频文件 URL（HTTP/HTTPS）。仅当 file 为空时使用；若同时上传 file，服务会忽略此参数",
+        description="Audio/video file URL (HTTP/HTTPS). Only used when file is empty; if file is also uploaded, this parameter will be ignored",
         json_schema_extra={"example": "https://media.cdn.vect.one/podcast_demo.mp4"},
     ),
-    # 2. 兼容参数
+    # 2. Compatibility parameters
     model: Optional[str] = Form(
         default=None,
-        description="兼容参数，将被忽略。离线路径固定使用服务当前启用的唯一 Qwen3-ASR 模型",
+        description="Compatibility parameter, will be ignored. Offline path always uses the currently enabled single Qwen3-ASR model",
         json_schema_extra={"deprecated": True},
     ),
-    # 3. 音频属性
+    # 3. Audio properties
     language: Optional[str] = Form(
         None,
-        description="音频语言代码（ISO-639-1），如 zh/en/ja，不填则自动检测",
+        description="Audio language code (ISO-639-1), e.g., zh/en/ja, auto-detect if not provided",
         examples=["zh", "en", "ja"],
     ),
-    # 4. 功能开关
+    # 4. Feature toggles
     enable_speaker_diarization: bool = Form(
         True,
-        description="是否启用说话人分离（默认开启）。启用后响应 segments 会包含 speaker 字段"
+        description="Enable speaker diarization (enabled by default). Response segments will include speaker field when enabled"
     ),
     word_timestamps: bool = Form(
         False,
-        description="是否返回字词级时间戳（默认关闭；Qwen CUDA vLLM / CPU Rust 会在启用时自动调用 forced aligner）"
+        description="Return word-level timestamps (disabled by default; Qwen CUDA vLLM / CPU Rust will automatically call forced aligner when enabled)"
     ),
-    # 5. 输出选项
+    # 5. Output options
     response_format: ResponseFormat = Form(
         ResponseFormat.VERBOSE_JSON,
-        description="输出格式",
+        description="Output format",
         examples=["verbose_json", "json", "text", "srt", "vtt"],
     ),
-    # 6. 兼容性参数（暂不支持）
-    prompt: Optional[str] = Form(None, description="提示文本（暂不支持，保留兼容）"),  # noqa: ARG001
-    temperature: Optional[float] = Form(0, description="采样温度（暂不支持，保留兼容）"),  # noqa: ARG001
+    # 6. Compatibility parameters (not currently supported)
+    prompt: Optional[str] = Form(None, description="Prompt text (not currently supported, reserved for compatibility)"),  # noqa: ARG001
+    temperature: Optional[float] = Form(0, description="Sampling temperature (not currently supported, reserved for compatibility)"),  # noqa: ARG001
     timestamp_granularities: Optional[List[str]] = Form(  # noqa: ARG001
         None,
         alias="timestamp_granularities[]",
-        description="时间戳粒度（暂不支持，保留兼容）"
+        description="Timestamp granularity (not currently supported, reserved for compatibility)"
     ),
 ):
-    """音频转写 API (OpenAI Audio API 兼容)"""
-    # 标记暂不支持的参数（保留以兼容 OpenAI API）
+    """Audio transcription API (OpenAI Audio API compatible)"""
+    # Mark unsupported parameters (reserved for OpenAI API compatibility)
     _ = (prompt, temperature, timestamp_granularities)
 
     audio_path = None
     normalized_audio_path = None
     response_cleanup_managed = False
 
-    logger.info(f"[OpenAI API] 收到转写请求: format={response_format}, "
+    logger.info(f"[OpenAI API] Received transcription request: format={response_format}, "
                 f"speaker_diarization={enable_speaker_diarization}, word_level={word_timestamps}, "
-                f"audio_address={'有' if audio_address else '无'}")
+                f"audio_address={'yes' if audio_address else 'no'}")
     if model:
-        logger.info(f"[OpenAI API] 忽略客户端传入的离线 model={model}")
+        logger.info(f"[OpenAI API] Ignoring client-provided offline model={model}")
 
-    # 验证输入：至少提供一种输入源；若二者同时存在，优先 file
+    # Validate input: at least one input source must be provided; if both exist, prioritize file
     if not file and not audio_address:
         response_data = create_error_response(
             error_code="INVALID_PARAMETER",
-            message="必须提供 file（上传文件）或 audio_address（音频 URL）其中之一",
+            message="Must provide either file (uploaded file) or audio_address (audio URL)",
         )
         return JSONResponse(content=response_data, status_code=400)
 
-    # 获取音频处理服务
+    # Get audio processing service
     audio_service = get_audio_service()
 
     try:
@@ -541,12 +541,12 @@ async def create_transcription(
             )
             return JSONResponse(content=response_data, status_code=401)
 
-        # 处理音频输入：优先 file，其次 audio_address
+        # Process audio input: prioritize file, then audio_address
         if file is not None:
             if audio_address:
-                logger.info("[OpenAI API] 检测到同时提供 file 和 audio_address，已忽略 audio_address")
+                logger.info("[OpenAI API] Detected both file and audio_address provided, audio_address ignored")
 
-            logger.info(f"[OpenAI API] 从上传文件读取音频: {file.filename}")
+            logger.info(f"[OpenAI API] Reading audio from uploaded file: {file.filename}")
             audio_data = await file.read()
 
             normalized_audio_path, audio_duration, audio_path = await audio_service.process_upload_file(
@@ -555,7 +555,7 @@ async def create_transcription(
                 sample_rate=16000,
             )
         else:
-            logger.info(f"[OpenAI API] 从 URL 下载音频: {audio_address}")
+            logger.info(f"[OpenAI API] Downloading audio from URL: {audio_address}")
             normalized_audio_path, audio_duration, audio_path = await audio_service.process_from_request(
                 request=request,
                 audio_address=audio_address,
@@ -580,10 +580,10 @@ async def create_transcription(
             )
         )
 
-        # 根据 response_format 返回不同格式
+        # Return different formats based on response_format
         if response_format == ResponseFormat.TEXT:
             asr_result = await inference_coro
-            logger.info(f"[OpenAI API] 识别完成: {len(asr_result.text)} 字符")
+            logger.info(f"[OpenAI API] Recognition completed: {len(asr_result.text)} characters")
             payload, _, _ = build_transcription_payload(
                 response_format=response_format,
                 asr_result=asr_result,
@@ -594,7 +594,7 @@ async def create_transcription(
 
         elif response_format == ResponseFormat.SRT:
             asr_result = await inference_coro
-            logger.info(f"[OpenAI API] 识别完成: {len(asr_result.text)} 字符")
+            logger.info(f"[OpenAI API] Recognition completed: {len(asr_result.text)} characters")
             payload, _, _ = build_transcription_payload(
                 response_format=response_format,
                 asr_result=asr_result,
@@ -605,7 +605,7 @@ async def create_transcription(
 
         elif response_format == ResponseFormat.VTT:
             asr_result = await inference_coro
-            logger.info(f"[OpenAI API] 识别完成: {len(asr_result.text)} 字符")
+            logger.info(f"[OpenAI API] Recognition completed: {len(asr_result.text)} characters")
             payload, _, _ = build_transcription_payload(
                 response_format=response_format,
                 asr_result=asr_result,
@@ -629,7 +629,7 @@ async def create_transcription(
 
         else:
             asr_result = await inference_coro
-            logger.info(f"[OpenAI API] 识别完成: {len(asr_result.text)} 字符")
+            logger.info(f"[OpenAI API] Recognition completed: {len(asr_result.text)} characters")
             payload, _, _ = build_transcription_payload(
                 response_format=ResponseFormat.JSON,
                 asr_result=asr_result,
@@ -639,8 +639,8 @@ async def create_transcription(
             return JSONResponse(content=payload)
 
     except HTTPException as http_exc:
-        # 将 HTTPException 转换为标准错误格式
-        logger.error(f"[OpenAI API] HTTP异常: {http_exc.detail}")
+        # Convert HTTPException to standard error format
+        logger.error(f"[OpenAI API] HTTP exception: {http_exc.detail}")
 
         response_data = create_error_response(
             error_code="DEFAULT_CLIENT_ERROR" if http_exc.status_code < 500 else "DEFAULT_SERVER_ERROR",
@@ -648,9 +648,9 @@ async def create_transcription(
         )
         return JSONResponse(content=response_data, status_code=http_exc.status_code)
     except Exception as e:
-        logger.error(f"[OpenAI API] 转写失败: {e}")
+        logger.error(f"[OpenAI API] Transcription failed: {e}")
 
-        # 使用标准错误格式
+        # Use standard error format
         response_data = create_error_response(
             error_code="DEFAULT_SERVER_ERROR",
             message=str(e),

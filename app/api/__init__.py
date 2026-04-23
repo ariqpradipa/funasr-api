@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
 """
-API路由模块
-包含所有API端点的路由定义
+API Router Module
+Contains route definitions for all API endpoints
 """

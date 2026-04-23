@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-模型工具模块 - 提供模型路径解析等通用功能
+Model utility module - Provides general functionality such as model path resolution
 """
 
 import logging
@@ -13,23 +13,23 @@ logger = logging.getLogger(__name__)
 
 
 def resolve_model_path(model_id: Optional[str]) -> str:
-    """将模型 ID 解析为本地缓存路径（如果存在）
+    """Resolve a model ID to a local cache path (if one exists)
 
-    ModelScope 标准缓存目录结构:
+    ModelScope standard cache directory structure:
     ~/.cache/modelscope/hub/models/{model_id}/
 
-    如果本地缓存存在，返回本地路径；否则返回原始 model_id
+    If a local cache exists, returns the local path; otherwise returns the original model_id
     """
     if not model_id:
-        raise ValueError("model_id 不能为空")
+        raise ValueError("model_id must not be empty")
 
-    # 标准 ModelScope 路径
+    # Standard ModelScope path
     local_path = Path(settings.MODELSCOPE_PATH) / model_id
 
     if local_path.exists() and local_path.is_dir():
         resolved = str(local_path)
-        logger.info(f"模型 {model_id} 使用本地缓存: {resolved}")
+        logger.info(f"Model {model_id} using local cache: {resolved}")
         return resolved
 
-    logger.warning(f"模型 {model_id} 本地缓存不存在，将在运行时下载")
+    logger.warning(f"Model {model_id} local cache does not exist, will download at runtime")
     return model_id

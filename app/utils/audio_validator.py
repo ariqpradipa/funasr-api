@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-音频文件内容验证器
-防止恶意文件上传攻击
+Audio File Content Validator
+Prevent malicious file upload attacks
 """
 
 from typing import Tuple, Optional
@@ -10,46 +10,46 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-# 允许的 Content-Type 列表
+# List of allowed Content-Types
 ALLOWED_CONTENT_TYPES = {
-    # WAV 格式
+    # WAV format
     'audio/wav',
     'audio/x-wav',
     'audio/vnd.wav',
     
-    # MP3 格式
+    # MP3 format
     'audio/mpeg',
     'audio/mp3',
     'audio/x-mpeg',
     
-    # MP4/M4A 格式
+    # MP4/M4A format
     'audio/mp4',
     'audio/x-m4a',
     'audio/m4a',
     'video/mp4',
     
-    # FLAC 格式
+    # FLAC format
     'audio/flac',
     'audio/x-flac',
     
-    # OGG 格式
+    # OGG format
     'audio/ogg',
     'audio/x-ogg',
     
-    # WebM 格式
+    # WebM format
     'audio/webm',
     'video/webm',
     
-    # AMR 格式
+    # AMR format
     'audio/amr',
     'audio/AMR',
     
-    # PCM 格式
+    # PCM format
     'audio/x-pcm',
     'audio/pcm',
 }
 
-# 文件扩展名映射
+# File extension mapping
 EXTENSION_TO_CONTENT_TYPE = {
     '.wav': ['audio/wav', 'audio/x-wav'],
     '.mp3': ['audio/mpeg', 'audio/mp3'],
@@ -64,7 +64,7 @@ EXTENSION_TO_CONTENT_TYPE = {
 }
 
 
-# Magic bytes 定义 (文件头标识)
+# Magic bytes definitions (file header identifiers)
 MAGIC_BYTES = {
     'wav': (b'RIFF', 0, b'WAVE'),
     'mp3': (b'\xff\xfb', 0, None),
@@ -80,75 +80,75 @@ def validate_content_type(
     content_type: Optional[str],
     filename: Optional[str] = None,
 ) -> bool:
-    """验证 Content-Type 是否在允许列表中
+    """Validate whether Content-Type is in allowed list
     
     Args:
-        content_type: HTTP Content-Type 头部值
-        filename: 文件名（用于辅助验证）
+        content_type: HTTP Content-Type header value
+        filename: File name (for auxiliary validation)
         
     Returns:
-        bool: 是否允许
+        bool: Whether allowed
         
     Raises:
-        ValueError: Content-Type 不被允许
+        ValueError: Content-Type not allowed
     """
     if not content_type:
-        # 如果没有 Content-Type，依赖 magic bytes 验证
-        logger.warning("未提供 Content-Type，将依赖 magic bytes 验证")
+        # If no Content-Type, rely on magic bytes validation
+        logger.warning("Content-Type not provided, will rely on magic bytes validation")
         return True
     
-    # 规范化 Content-Type（转小写，去除参数）
+    # Normalize Content-Type (lowercase, remove parameters)
     content_type_clean = content_type.split(';')[0].strip().lower()
     
     if content_type_clean not in ALLOWED_CONTENT_TYPES:
-        raise ValueError(f"不支持的 Content-Type: {content_type}")
+        raise ValueError(f"Unsupported Content-Type: {content_type}")
     
-    # 如果提供了文件名，检查扩展名与 Content-Type 是否匹配
+    # If filename provided, check if extension matches Content-Type
     if filename:
         ext = '.' + filename.rsplit('.', 1)[-1].lower() if '.' in filename else None
         if ext and ext in EXTENSION_TO_CONTENT_TYPE:
             allowed_types = EXTENSION_TO_CONTENT_TYPE[ext]
             if content_type_clean not in allowed_types:
                 logger.warning(
-                    f"Content-Type ({content_type_clean}) 与文件扩展名 ({ext}) 不匹配"
+                    f"Content-Type ({content_type_clean}) does not match file extension ({ext})"
                 )
-                # 不阻止，仅警告
+                # Do not block, warning only
     
     return True
 
 
 def validate_magic_bytes(data: bytes) -> Tuple[bool, Optional[str]]:
-    """通过 magic bytes 验证文件真实格式
+    """Validate file actual format via magic bytes
     
     Args:
-        data: 文件数据的前至少 12 字节
+        data: At least first 12 bytes of file data
         
     Returns:
         (is_valid, detected_format): 
-        - is_valid: 是否检测到有效的音频格式
-        - detected_format: 检测到的格式（如 'wav', 'mp3'），未知则为 None
+        - is_valid: Whether valid audio format detected
+        - detected_format: Detected format (e.g., 'wav', 'mp3'), None if unknown
     """
     if len(data) < 12:
-        logger.warning(f"数据太短，无法验证 magic bytes (仅 {len(data)} 字节)")
+        logger.warning(f"Data too short to validate magic bytes (only {len(data)} bytes)")
         return False, None
     
     for format_name, (magic, offset, trailer) in MAGIC_BYTES.items():
-        # 检查 magic bytes
+        # Check magic bytes
         if offset + len(magic) > len(data):
             continue
             
         if data[offset:offset + len(magic)] != magic:
             continue
         
-        # 如果有 trailer，检查 trailer
+        # If trailer exists, check trailer
         if trailer:
-            trailer_offset = offset + 4  # RIFF 后 4 字节是 WAVE
+            trailer_offset = offset + 4  # 4 bytes after RIFF is WAVE
             if trailer_offset + len(trailer) <= len(data):
                 if data[trailer_offset:trailer_offset + len(trailer)] == trailer:
                     return True, format_name
-            # MP4 特殊情况：检查 ftyp 后的 brand
+            # Special case for MP4: check brand after ftyp
             elif format_name == 'mp4' and offset == 4:
-                # 只要在 offset 4 处有 ftyp 就认为是 MP4
+                # Consider as MP4 if ftyp exists at offset 4
                 return True, format_name
         else:
             return True, format_name
@@ -161,40 +161,40 @@ def validate_audio_upload(
     content_type: Optional[str] = None,
     filename: Optional[str] = None,
 ) -> Tuple[bool, str]:
-    """综合验证音频上传文件
+    """Comprehensive validation for audio upload files
     
-    执行三层验证:
-    1. Content-Type 头部验证（如果有）
-    2. 文件扩展名验证（如果有文件名）
-    3. Magic bytes 验证（实际文件内容）
+    Execute three-layer validation:
+    1. Content-Type header validation (if available)
+    2. File extension validation (if filename available)
+    3. Magic bytes validation (actual file content)
     
     Args:
-        data: 文件数据（至少前 12 字节）
-        content_type: HTTP Content-Type 头部
-        filename: 文件名
+        data: File data (at least first 12 bytes)
+        content_type: HTTP Content-Type header
+        filename: File name
         
     Returns:
-        (is_valid, message): 验证结果和说明信息
+        (is_valid, message): Validation result and description message
     """
-    # 1. Content-Type 验证
+    # 1. Content-Type validation
     if content_type:
         try:
             validate_content_type(content_type, filename)
         except ValueError as e:
             return False, str(e)
     
-    # 2. Magic bytes 验证（最关键）
+    # 2. Magic bytes validation (most critical)
     is_valid_format, detected_format = validate_magic_bytes(data)
     
     if not is_valid_format:
-        msg = "文件内容不是有效的音频格式（magic bytes 不匹配）"
+        msg = "File content is not valid audio format (magic bytes mismatch)"
         if detected_format:
-            msg = f"检测到不支持的音频格式：{detected_format}"
+            msg = f"Detected unsupported audio format: {detected_format}"
         return False, msg
     
-    # 3. 辅助验证：Content-Type 与 magic bytes 是否一致
+    # 3. Auxiliary validation: whether Content-Type matches magic bytes
     if content_type and detected_format:
-        # 获取该格式允许的 Content-Type
+        # Get allowed Content-Types for this format
         expected_types = []
         for ext, types in EXTENSION_TO_CONTENT_TYPE.items():
             if ext[1:] == detected_format:
@@ -202,7 +202,7 @@ def validate_audio_upload(
         
         content_type_clean = content_type.split(';')[0].strip().lower()
         
-        # 检查 Content-Type 是否与检测到的格式匹配
+        # Check if Content-Type matches detected format
         type_matches = any(
             content_type_clean in types 
             for ext, types in EXTENSION_TO_CONTENT_TYPE.items()
@@ -211,9 +211,9 @@ def validate_audio_upload(
         
         if not type_matches:
             logger.warning(
-                f"Content-Type ({content_type_clean}) 与 magic bytes 检测到的格式 "
-                f"({detected_format}) 不一致"
+                f"Content-Type ({content_type_clean}) inconsistent with magic bytes detected format "
+                f"({detected_format})"
             )
-            # 不阻止，仅警告（因为 magic bytes 可能不是 100% 可靠）
+            # Do not block, warning only (since magic bytes may not be 100% reliable)
     
-    return True, f"验证通过：检测到 {detected_format} 格式"
+    return True, f"Validation passed: detected {detected_format} format"

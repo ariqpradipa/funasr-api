@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
 """
-模型实现模块
-包含需要本地代码的自定义模型实现
+Model Implementation Module
+Contains custom model implementations requiring local code
 """

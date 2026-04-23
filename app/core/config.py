@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-统一配置管理
-ASR语音识别配置选项
+Unified Configuration Management
+ASR Speech Recognition Configuration Options
 """
 
 import os
@@ -10,85 +10,85 @@ from pathlib import Path
 
 
 class Settings:
-    """统一应用配置类"""
+    """Unified application settings class"""
 
-    # 应用信息
+    # Application Information
     APP_NAME: str = "FunASR-API Server"
     APP_VERSION: str = "1.0.0"
-    APP_DESCRIPTION: str = "基于FunASR的语音识别API服务"
+    APP_DESCRIPTION: str = "FunASR-based Speech Recognition API Service"
 
-    # 服务器配置
+    # Server Configuration
     HOST: str = "0.0.0.0"
     PORT: int = 8000
     DEBUG: bool = False
 
-    # 鉴权配置
-    API_KEY: Optional[str] = None  # 从环境变量API_KEY读取，如果为None则鉴权可选
+    # Authentication Configuration
+    API_KEY: Optional[str] = None  # Read from API_KEY environment variable, optional authentication if None
 
-    # 设备配置
+    # Device Configuration
     DEVICE: str = "auto"  # auto, cpu, cuda:0, npu:0
 
-    # 路径配置
+    # Path Configuration
     BASE_DIR: Path = Path(__file__).parent.parent.parent
     TEMP_DIR: str = "temp"
-    # ModelScope 默认缓存结构: ~/.cache/modelscope/hub/models/{model_id}
+    # ModelScope default cache structure: ~/.cache/modelscope/hub/models/{model_id}
     MODELSCOPE_PATH: str = os.path.expanduser("~/.cache/modelscope/hub/models")
 
-    # 日志配置
+    # Logging Configuration
     LOG_LEVEL: str = "INFO"
     LOG_FILE: Optional[str] = str(BASE_DIR / "logs" / "funasr-api.log")
     LOG_MAX_BYTES: int = 20 * 1024 * 1024  # 20MB
-    LOG_BACKUP_COUNT: int = 50  # 保留50个备份文件
+    LOG_BACKUP_COUNT: int = 50  # Number of backup files to retain
 
-    # ASR模型配置
-    WS_MAX_BUFFER_SIZE: int = 10 * 16000  # WebSocket音频缓冲区最大大小（10秒@16kHz）
+    # ASR Model Configuration
+    WS_MAX_BUFFER_SIZE: int = 10 * 16000  # Maximum WebSocket audio buffer size (10 seconds@16kHz)
 
     FUNASR_AUTOMODEL_KWARGS = {
         "trust_remote_code": False,
         "disable_update": True,
         "disable_pbar": True,
-        "disable_log": True,  # 禁用FunASR的tables输出
-        "local_files_only": True,  # 强制使用本地模型，禁止联网下载
+        "disable_log": True,  # Disable FunASR tables output
+        "local_files_only": True,  # Force local model usage, disable online download
     }
     ASR_MODELS_CONFIG: str = str(BASE_DIR / "app/services/asr/models.json")
-    ASR_ENABLE_REALTIME_PUNC: bool = True  # 是否启用实时标点模型（用于中间结果展示）
+    ASR_ENABLE_REALTIME_PUNC: bool = True  # Enable realtime punctuation model (for intermediate result display)
     VAD_MODEL: str = "damo/speech_fsmn_vad_zh-cn-16k-common-pytorch"
     PUNC_MODEL: str = "iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch"
     PUNC_REALTIME_MODEL: str = (
         "iic/punc_ct-transformer_zh-cn-common-vad_realtime-vocab272727"
     )
 
-    # 流式ASR远场过滤配置
-    ASR_ENABLE_NEARFIELD_FILTER: bool = True  # 是否启用远场声音过滤
-    ASR_NEARFIELD_RMS_THRESHOLD: float = 0.01  # RMS能量阈值（宽松模式，适合大多数场景）
-    # 音频处理配置
+    # Streaming ASR Far-field Filter Configuration
+    ASR_ENABLE_NEARFIELD_FILTER: bool = True  # Enable far-field sound filtering
+    ASR_NEARFIELD_RMS_THRESHOLD: float = 0.01  # RMS energy threshold (lenient mode, suitable for most scenarios)
+    # Audio Processing Configuration
     MAX_AUDIO_SIZE: int = 2048 * 1024 * 1024  # 2GB
 
-    # 批处理推理配置（GPU 真并行）
-    ASR_BATCH_SIZE: int = 4  # ASR 批处理大小（同时推理的片段数），建议 2-8
+    # Batch Inference Configuration (GPU True Parallelism)
+    ASR_BATCH_SIZE: int = 4  # ASR batch size (number of concurrent inference segments), recommended 2-8
 
-    # 音频分段配置
-    MAX_SEGMENT_SEC: float = 30.0  # 长音频触发 VAD 分割阈值（秒）
+    # Audio Segmentation Configuration
+    MAX_SEGMENT_SEC: float = 30.0  # Long audio VAD segmentation threshold (seconds)
 
-    # Runtime 并发配置（按 backend 独立控制）
+    # Runtime Concurrency Configuration (independently controlled by backend)
     QWEN_RUST_CPU_WORKERS: int = 4
     QWEN_RUST_ASR_CONCURRENCY: int = 0
     QWEN_RUST_ALIGN_CONCURRENCY: int = 0
     FUNASR_WORKERS: int = 1
 
     def __init__(self):
-        """从环境变量读取配置"""
+        """Load configuration from environment variables"""
         self._load_from_env()
         self._ensure_directories()
 
     def _load_from_env(self):
-        """从环境变量加载配置"""
-        # 服务器配置
+        """Load configuration from environment variables"""
+        # Server configuration
         self.HOST = os.getenv("HOST", self.HOST)
         self.PORT = int(os.getenv("PORT", str(self.PORT)))
         self.DEBUG = os.getenv("DEBUG", "false").lower() == "true"
 
-        # 日志配置
+        # Log configuration
         self.LOG_LEVEL = os.getenv("LOG_LEVEL", self.LOG_LEVEL)
         self.LOG_FILE = os.getenv("LOG_FILE", self.LOG_FILE)
         self.LOG_MAX_BYTES = int(os.getenv("LOG_MAX_BYTES", str(self.LOG_MAX_BYTES)))
@@ -96,23 +96,23 @@ class Settings:
             os.getenv("LOG_BACKUP_COUNT", str(self.LOG_BACKUP_COUNT))
         )
 
-        # 鉴权配置：空值/空白统一视为未配置
+        # Authentication configuration: empty/blank values treated as unconfigured
         self.API_KEY = (os.getenv("API_KEY") or "").strip() or None
 
-        # 设备配置
+        # Device configuration
         self.DEVICE = os.getenv("DEVICE", self.DEVICE)
 
-        # ASR模型配置
+        # ASR model configuration
         self.ASR_ENABLE_REALTIME_PUNC = (
             os.getenv("ASR_ENABLE_REALTIME_PUNC", "true").lower() == "true"
         )
 
-        # WebSocket缓冲区配置
+        # WebSocket buffer configuration
         self.WS_MAX_BUFFER_SIZE = int(
             os.getenv("WS_MAX_BUFFER_SIZE", str(self.WS_MAX_BUFFER_SIZE))
         )
 
-        # 远场过滤配置
+        # Far-field filter configuration
         self.ASR_ENABLE_NEARFIELD_FILTER = (
             os.getenv("ASR_ENABLE_NEARFIELD_FILTER", "true").lower() == "true"
         )
@@ -122,8 +122,8 @@ class Settings:
             )
         )
 
-        # 音频处理配置
-        # 支持简化格式：纯数字表示MB，或带单位（如 2048MB, 2GB）
+        # Audio processing configuration
+        # Supports simplified format: plain number means MB, or with units (e.g., 2048MB, 2GB)
         max_audio_size_str = os.getenv("MAX_AUDIO_SIZE")
         if max_audio_size_str:
             self.MAX_AUDIO_SIZE = self._parse_size(max_audio_size_str)
@@ -150,19 +150,19 @@ class Settings:
         )
 
     def _parse_size(self, size_str: str) -> int:
-        """解析带单位的大小字符串
+        """Parse size string with units
 
-        支持格式：
-        - 纯数字：视为 MB（如 2048 = 2048MB = 2147483648 bytes）
-        - 带单位：如 2GB, 2048MB, 1.5GB
+        Supported formats:
+        - Plain number: treated as MB (e.g., 2048 = 2048MB = 2147483648 bytes)
+        - With units: e.g., 2GB, 2048MB, 1.5GB
         """
         size_str = size_str.strip().upper()
 
-        # 如果纯数字，视为 MB
+        # If plain number, treat as MB
         if size_str.isdigit():
             return int(size_str) * 1024 * 1024
 
-        # 带单位的处理
+        # Process with units
         if size_str.endswith('GB'):
             return int(float(size_str[:-2]) * 1024 * 1024 * 1024)
         elif size_str.endswith('MB'):
@@ -170,28 +170,28 @@ class Settings:
         elif size_str.endswith('KB'):
             return int(float(size_str[:-2]) * 1024)
         else:
-            # 默认视为字节
+            # Default to bytes
             return int(size_str)
 
     def _ensure_directories(self):
-        """确保必需的目录存在"""
+        """Ensure required directories exist"""
         os.makedirs(self.TEMP_DIR, exist_ok=True)
 
     @property
     def models_config_path(self) -> str:
-        """获取模型配置文件的完整路径"""
+        """Get full path to model configuration file"""
         return str(self.BASE_DIR / self.ASR_MODELS_CONFIG)
 
     @property
     def docs_url(self) -> Optional[str]:
-        """获取文档URL"""
+        """Get documentation URL"""
         return "/docs"
 
     @property
     def redoc_url(self) -> Optional[str]:
-        """获取ReDoc URL"""
+        """Get ReDoc URL"""
         return "/redoc"
 
 
-# 全局配置实例
+# Global configuration instance
 settings = Settings()

@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-音频处理服务模块
+Audio Processing Service Module
 
-提供统一的音频处理服务层，封装音频下载、格式转换、归一化等功能。
+Provides a unified audio processing service layer, encapsulating audio download,
+format conversion, normalization, and other capabilities.
 """
 
 from .audio_service import AudioProcessingService, get_audio_service

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-统一异常处理模块
-定义所有自定义异常类和错误处理函数
+Unified Exception Handling Module
+Defines all custom exception classes and error handling functions
 """
 
 from datetime import datetime, timezone
@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 def get_iso_timestamp() -> str:
-    """获取ISO 8601格式的UTC时间戳"""
+    """Get UTC timestamp in ISO 8601 format"""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -25,16 +25,16 @@ def create_error_response(
     details: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
-    创建标准错误响应格式
+    Create standard error response format
 
     Args:
-        error_code: 错误代码（如 INVALID_PARAMETER）
-        message: 人类可读的错误信息
-        task_id: 任务ID（可选）
-        details: 额外详细信息（可选）
+        error_code: Error code (e.g., INVALID_PARAMETER)
+        message: Human-readable error message
+        task_id: Task ID (optional)
+        details: Additional detailed information (optional)
 
     Returns:
-        标准错误响应字典
+        Standard error response dictionary
     """
     return {
         "error_code": error_code,
@@ -51,7 +51,7 @@ def get_http_status_code(status_code: int) -> int:
 
 
 class APIException(Exception):
-    """API基础异常类"""
+    """API base exception class"""
 
     def __init__(
         self,
@@ -69,7 +69,7 @@ class APIException(Exception):
         super().__init__(self.message)
 
     def _get_error_code(self, status_code: int) -> str:
-        """根据状态码获取错误代码"""
+        """Get error code from status code"""
         code_mapping = {
             20000000: "SUCCESS",
             40000000: "DEFAULT_CLIENT_ERROR",
@@ -87,10 +87,10 @@ class APIException(Exception):
 
     def to_dict(self) -> Dict[str, Any]:
         """
-        将异常转换为标准错误响应字典
+        Convert exception to standard error response dictionary
 
         Returns:
-            标准错误响应字典，包含 error_code, message, task_id, timestamp, details
+            Standard error response dictionary containing error_code, message, task_id, timestamp, details
         """
         return create_error_response(
             error_code=self.error_code,
@@ -100,53 +100,53 @@ class APIException(Exception):
         )
 
 
-# 标准异常类
+# Standard Exception Classes
 class AuthenticationException(APIException):
-    """身份认证异常"""
+    """Authentication exception"""
 
     def __init__(self, message: str, task_id: str = "", details: Optional[Dict[str, Any]] = None):
         super().__init__(40000001, message, task_id, details=details)
 
 
 class InvalidMessageException(APIException):
-    """无效消息异常"""
+    """Invalid message exception"""
 
     def __init__(self, message: str, task_id: str = "", details: Optional[Dict[str, Any]] = None):
         super().__init__(40000002, message, task_id, details=details)
 
 
 class InvalidParameterException(APIException):
-    """无效参数异常"""
+    """Invalid parameter exception"""
 
     def __init__(self, message: str, task_id: str = "", details: Optional[Dict[str, Any]] = None):
         super().__init__(40000003, message, task_id, details=details)
 
 
 class UnsupportedSampleRateException(APIException):
-    """不支持的采样率异常"""
+    """Unsupported sample rate exception"""
 
     def __init__(self, message: str, task_id: str = "", details: Optional[Dict[str, Any]] = None):
         super().__init__(41010101, message, task_id, details=details)
 
 
 class DefaultServerErrorException(APIException):
-    """默认服务端错误异常"""
+    """Default server error exception"""
 
     def __init__(self, message: str, task_id: str = "", details: Optional[Dict[str, Any]] = None):
         super().__init__(50000000, message, task_id, details=details)
 
 
-# 异常处理器
+# Exception Handlers
 async def api_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """API异常处理器"""
-    # FastAPI 只会在抛出 APIException 时调用此处理器
+    """API exception handler"""
+    # FastAPI only calls this handler when APIException is raised
     api_exc = exc if isinstance(exc, APIException) else APIException(50000000, str(exc))
-    logger.error(f"[{api_exc.task_id}] API异常: {api_exc.message}")
+    logger.error(f"[{api_exc.task_id}] API Exception: {api_exc.message}")
 
-    # 使用标准错误格式
+    # Use standard error format
     response_data = api_exc.to_dict()
 
-    # 确定HTTP状态码
+    # Determine HTTP status code
     http_status_code = get_http_status_code(api_exc.status_code)
 
     return JSONResponse(
@@ -157,13 +157,13 @@ async def api_exception_handler(request: Request, exc: Exception) -> JSONRespons
 
 
 async def general_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """通用异常处理器（不推荐 - 会泄露内部信息）
+    """Generic exception handler (not recommended - leaks internal information)
     
-    已过时，请使用 create_safe_exception_handler() 创建安全的处理器
+    Deprecated, use create_safe_exception_handler() to create a safe handler
     """
-    logger.error(f"未处理的异常：{str(exc)}", exc_info=True)
+    logger.error(f"Unhandled exception: {str(exc)}", exc_info=True)
 
-    # 使用标准错误格式
+    # Use standard error format
     response_data = create_error_response(
         error_code="DEFAULT_SERVER_ERROR",
         message="Internal server error occurred",
@@ -173,28 +173,28 @@ async def general_exception_handler(request: Request, exc: Exception) -> JSONRes
 
 
 def create_safe_exception_handler(show_internal_logs: bool = True):
-    """创建安全的通用异常处理器（推荐）
+    """Create safe generic exception handler (recommended)
     
-    安全特性:
-    - 不向客户端泄露内部异常详情
-    - 服务器端记录完整异常堆栈（可选）
-    - 返回统一的错误消息
+    Safety features:
+    - Does not leak internal exception details to client
+    - Server logs full exception stack (optional)
+    - Returns unified error message
     
     Args:
-        show_internal_logs: 是否在服务器日志中记录详细异常（默认 True）
+        show_internal_logs: Whether to log detailed exceptions in server logs (default True)
     
     Returns:
-        异常处理器函数
+        Exception handler function
     """
     async def safe_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         task_id = getattr(request, "state", None)
         task_id = getattr(task_id, "task_id", "") if task_id else ""
         
-        # 服务器端记录完整异常（用于调试和审计）
+        # Server logs full exception (for debugging and auditing)
         if show_internal_logs:
-            logger.error(f"[{task_id or 'unknown'}] 未处理的异常：{type(exc).__name__}", exc_info=True)
+            logger.error(f"[{task_id or 'unknown'}] Unhandled exception: {type(exc).__name__}", exc_info=True)
         
-        # 客户端仅看到通用错误消息
+        # Client only sees generic error message
         response_data = create_error_response(
             error_code="DEFAULT_SERVER_ERROR",
             message="Internal server error occurred",

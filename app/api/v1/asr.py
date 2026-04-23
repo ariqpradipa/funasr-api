@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-ASR API路由
+ASR API Routes
 """
 
 from fastapi import (
@@ -40,21 +40,21 @@ from ...services.asr.audio_validation import validate_sample_rate
 from ...services.asr.model_selection import resolve_offline_model_id
 from ...services.audio import get_audio_service
 
-# 配置日志
+# Configure logging
 logger = logging.getLogger(__name__)
 
-# 创建路由器
+# Create router
 router = APIRouter(prefix="/stream/v1", tags=["ASR"])
 
 
 async def get_asr_params(request: Request) -> ASRQueryParams:
-    """从请求中提取并验证ASR参数"""
-    # 从URL查询参数中获取
+    """Extract and validate ASR parameters from request"""
+    # Get from URL query parameters
     query_params = dict(request.query_params)
 
-    # 使用统一的验证器验证参数
+    # Validate parameters using unified validator
     try:
-        # 验证采样率（转换为整数）
+        # Validate sample rate (convert to integer)
         if "sample_rate" in query_params and query_params["sample_rate"]:
             try:
                 sample_rate = int(query_params["sample_rate"])  # type: ignore
@@ -62,15 +62,15 @@ async def get_asr_params(request: Request) -> ASRQueryParams:
                 query_params["sample_rate"] = str(validated_rate)  # type: ignore
             except ValueError:
                 raise InvalidParameterException(
-                    f"采样率必须是整数，收到: {query_params['sample_rate']}"
+                    f"Sample rate must be an integer, received: {query_params['sample_rate']}"
                 )
 
-        # 创建ASRQueryParams实例，Pydantic会自动验证和设置默认值
+        # Create ASRQueryParams instance, Pydantic will automatically validate and set defaults
         return ASRQueryParams.model_validate(query_params)
     except InvalidParameterException:
         raise
     except Exception as e:
-        raise InvalidParameterException(f"请求参数错误: {str(e)}")
+        raise InvalidParameterException(f"Invalid request parameters: {str(e)}")
 
 
 @router.post(
@@ -78,40 +78,40 @@ async def get_asr_params(request: Request) -> ASRQueryParams:
     response_model=ASRResponse,
     responses={
         200: {
-            "description": "识别成功",
+            "description": "Recognition successful",
             "model": ASRSuccessResponse,
         },
         400: {
-            "description": "请求参数错误",
+            "description": "Invalid request parameters",
             "model": ASRErrorResponse,
         },
-        401: {"description": "认证失败", "model": ASRErrorResponse},
-        500: {"description": "服务器内部错误", "model": ASRErrorResponse},
+        401: {"description": "Authentication failed", "model": ASRErrorResponse},
+        500: {"description": "Internal server error", "model": ASRErrorResponse},
     },
-    summary="语音识别（支持长音频）",
+    summary="Speech Recognition (Long Audio Support)",
     description="""
-将音频文件转写为文本，兼容阿里云语音识别 RESTful API。
+Transcribe audio files to text, compatible with Alibaba Cloud Speech RESTful API.
 
-## 功能特性
-- 支持多种音频格式与常见含音轨视频容器：WAV, MP3, M4A, FLAC, OGG, AAC, AMR, PCM, WEBM, MP4, MOV, MKV, AVI 等
-- 自动音频格式检测和转换
-- 支持长音频自动分段识别（返回带时间戳的分段结果）
-- 最大文件大小：{settings.MAX_AUDIO_SIZE // (1024 * 1024)}MB（可通过环境变量 MAX_AUDIO_SIZE 配置）
+## Features
+- Support for multiple audio formats and common video containers with audio tracks: WAV, MP3, M4A, FLAC, OGG, AAC, AMR, PCM, WEBM, MP4, MOV, MKV, AVI, etc.
+- Automatic audio format detection and conversion
+- Support for long audio automatic segmented recognition (returns segmented results with timestamps)
+- Maximum file size: {settings.MAX_AUDIO_SIZE // (1024 * 1024)}MB (configurable via MAX_AUDIO_SIZE environment variable)
 
-## 音频输入方式
-1. **请求体上传**：将音频/视频二进制数据作为请求体发送
-2. **URL 下载**：通过 `audio_address` 参数指定音频/视频文件 URL
+## Audio Input Methods
+1. **Request Body Upload**: Send audio/video binary data as request body
+2. **URL Download**: Specify audio/video file URL via `audio_address` parameter
 
-如果请求体和 `audio_address` 同时存在，服务会优先使用请求体，并忽略 `audio_address`。
+If both request body and `audio_address` are provided, the service will prioritize the request body and ignore `audio_address`.
 
-## 注意事项
-- 离线路径固定使用服务当前启用的 Qwen3-ASR 模型；`model_id` 仅为兼容参数，传入后会被忽略
-- `vocabulary_id` 参数用于传递热词，格式：`热词1 权重1 热词2 权重2`（如：`阿里巴巴 20 腾讯 15`）
-- 音频会自动转换为 16kHz 采样率进行识别
+## Notes
+- Offline path always uses the currently enabled Qwen3-ASR model; `model_id` is a compatibility-only parameter and will be ignored if provided
+- `vocabulary_id` parameter is used for hotwords, format: `hotword1 weight1 hotword2 weight2` (e.g., `Alibaba 20 Tencent 15`)
+- Audio is automatically converted to 16kHz sample rate for recognition
 """,
     openapi_extra={
         "parameters": [
-            # 1. 兼容参数
+            # 1. Compatibility parameters
             {
                 "name": "model_id",
                 "in": "query",
@@ -121,10 +121,10 @@ async def get_asr_params(request: Request) -> ASRQueryParams:
                     "maxLength": 64,
                     "example": "qwen3-asr-0.6b",
                 },
-                "description": "兼容参数，将被忽略。离线路径固定使用服务当前启用的唯一 Qwen3-ASR 模型",
+                "description": "Compatibility parameter, will be ignored. Offline path always uses the currently enabled single Qwen3-ASR model",
                 "deprecated": True,
             },
-            # 2. 输入源
+            # 2. Input source
             {
                 "name": "audio_address",
                 "in": "query",
@@ -134,9 +134,9 @@ async def get_asr_params(request: Request) -> ASRQueryParams:
                     "maxLength": 512,
                     "example": "https://media.cdn.vect.one/podcast_demo.mp4",
                 },
-                "description": "音频/视频文件 URL（HTTP/HTTPS）。仅当请求体为空时使用；若同时上传请求体，服务会忽略此参数",
+                "description": "Audio/video file URL (HTTP/HTTPS). Only used when request body is empty; if request body is also uploaded, this parameter will be ignored",
             },
-            # 3. 音频属性
+            # 3. Audio properties
             {
                 "name": "sample_rate",
                 "in": "query",
@@ -147,9 +147,9 @@ async def get_asr_params(request: Request) -> ASRQueryParams:
                     "default": 16000,
                     "example": 16000,
                 },
-                "description": "音频采样率（Hz），实际识别时会自动转换为 16kHz。支持：8000, 16000, 22050, 24000",
+                "description": "Audio sample rate (Hz), automatically converted to 16kHz during recognition. Supported: 8000, 16000, 22050, 24000",
             },
-            # 4. 功能开关
+            # 4. Feature toggles
             {
                 "name": "enable_speaker_diarization",
                 "in": "query",
@@ -159,7 +159,7 @@ async def get_asr_params(request: Request) -> ASRQueryParams:
                     "default": True,
                     "example": True,
                 },
-                "description": "是否启用说话人分离。启用后响应会包含 speaker_id 字段",
+                "description": "Enable speaker diarization. Response will include speaker_id field when enabled",
             },
             {
                 "name": "word_timestamps",
@@ -170,9 +170,9 @@ async def get_asr_params(request: Request) -> ASRQueryParams:
                     "default": False,
                     "example": False,
                 },
-                "description": "是否返回字词级时间戳（默认关闭；Qwen CUDA vLLM / CPU Rust 在启用时会自动调用 forced aligner）",
+                "description": "Return word-level timestamps (disabled by default; Qwen CUDA vLLM / CPU Rust will automatically call forced aligner when enabled)",
             },
-            # 5. 增强选项
+            # 5. Enhancement options
             {
                 "name": "vocabulary_id",
                 "in": "query",
@@ -180,11 +180,11 @@ async def get_asr_params(request: Request) -> ASRQueryParams:
                 "schema": {
                     "type": "string",
                     "maxLength": 512,
-                    "example": "阿里巴巴 20 腾讯 15",
+                    "example": "Alibaba 20 Tencent 15",
                 },
-                "description": "热词字符串，格式：`热词1 权重1 热词2 权重2`。权重范围 1-100，建议 10-30。可提升特定词汇的识别准确率",
+                "description": "Hotword string, format: `hotword1 weight1 hotword2 weight2`. Weight range 1-100, recommended 10-30. Can improve recognition accuracy for specific terms",
             },
-            # 6. 认证参数
+            # 6. Authentication parameters
             {
                 "name": "X-NLS-Token",
                 "in": "header",
@@ -195,11 +195,11 @@ async def get_asr_params(request: Request) -> ASRQueryParams:
                     "maxLength": 256,
                     "example": "",
                 },
-                "description": "访问令牌，用于身份认证。未配置 API_KEY 环境变量时可忽略",
+                "description": "Access token for authentication. Can be ignored if API_KEY environment variable is not configured",
             },
         ],
         "requestBody": {
-            "description": "音频/视频文件二进制数据。支持格式：WAV, MP3, M4A, FLAC, OGG, AAC, AMR, PCM, WEBM, MP4, MOV, MKV, AVI 等。若同时提供 audio_address，服务会优先使用这里上传的内容",
+            "description": "Audio/video file binary data. Supported formats: WAV, MP3, M4A, FLAC, OGG, AAC, AMR, PCM, WEBM, MP4, MOV, MKV, AVI, etc. If audio_address is also provided, content uploaded here will be prioritized",
             "content": {
                 "application/octet-stream": {
                     "schema": {"type": "string", "format": "binary"}
@@ -212,31 +212,31 @@ async def get_asr_params(request: Request) -> ASRQueryParams:
 async def asr_transcribe(
     request: Request, params: Annotated[ASRQueryParams, Depends(get_asr_params)]
 ) -> JSONResponse:
-    """语音识别API端点"""
+    """Speech recognition API endpoint"""
     task_id = generate_task_id()
     audio_path = None
     normalized_audio_path = None
 
-    # 性能计时
+    # Performance timing
     request_start_time = time.time()
 
-    # 记录请求开始（此时文件已上传完成）
+    # Log request start (file upload completed at this point)
     content_length = request.headers.get("content-length", "unknown")
     ignored_model_id = request.query_params.get("model_id")
-    logger.info(f"[{task_id}] 收到ASR请求, content_length={content_length}")
+    logger.info(f"[{task_id}] Received ASR request, content_length={content_length}")
     if ignored_model_id:
-        logger.info(f"[{task_id}] 忽略客户端传入的离线 model_id={ignored_model_id}")
+        logger.info(f"[{task_id}] Ignoring client-provided offline model_id={ignored_model_id}")
 
-    # 获取音频处理服务
+    # Get audio processing service
     audio_service = get_audio_service()
 
     try:
-        # 验证请求头部（鉴权）
+        # Validate request headers (authentication)
         result, content = validate_token(request, task_id)
         if not result:
             raise AuthenticationException(content, task_id)
 
-        # 使用音频服务处理音频
+        # Use audio service to process audio
         target_sample_rate = int(params.sample_rate) if params.sample_rate else 16000
         normalized_audio_path, _audio_duration, audio_path = await audio_service.process_from_request(
             request=request,
@@ -245,19 +245,19 @@ async def asr_transcribe(
             sample_rate=target_sample_rate,
         )
 
-        # 执行语音识别
-        logger.info(f"[{task_id}] 正在加载离线ASR模型...")
+        # Perform speech recognition
+        logger.info(f"[{task_id}] Loading offline ASR model...")
         runtime_router = get_runtime_router()
         resolved_model_id = resolve_offline_model_id(ignored_model_id)
-        logger.info(f"[{task_id}] ASR模型加载完成: {resolved_model_id}")
+        logger.info(f"[{task_id}] ASR model loaded: {resolved_model_id}")
 
-        # 准备热词（vocabulary_id 参数直接传递热词字符串）
+        # Prepare hotwords (vocabulary_id parameter directly passes hotword string)
         hotwords = params.vocabulary_id or ""
 
-        # 使用线程池执行模型推理，避免阻塞事件循环
-        # 使用长音频识别方法，自动处理超过60秒的音频
-        # 默认开启：标点预测、ITN（数字转换）
-        logger.info(f"[{task_id}] 开始调用 transcribe_long_audio (enable_speaker_diarization={params.enable_speaker_diarization})...")
+        # Use thread pool to execute model inference, avoiding event loop blocking
+        # Use long audio recognition method, automatically handling audio over 60 seconds
+        # Enabled by default: punctuation prediction, ITN (number conversion)
+        logger.info(f"[{task_id}] Starting transcribe_long_audio (enable_speaker_diarization={params.enable_speaker_diarization})...")
 
         asr_result = await runtime_router.run_offline(
             OfflineASRRequest(
@@ -281,9 +281,9 @@ async def asr_transcribe(
             )
         )
 
-        logger.info(f"[{task_id}] 识别完成，共 {len(asr_result.segments)} 个分段，总字符: {len(asr_result.text)}")
+        logger.info(f"[{task_id}] Recognition completed, {len(asr_result.segments)} segments, total characters: {len(asr_result.text)}")
 
-        # 构建分段结果（始终返回 segments，短音频也是 1 个 segment）
+        # Build segment results (always return segments, short audio also has 1 segment)
         segments_data = []
         for seg in asr_result.segments:
             seg_dict = {
@@ -293,7 +293,7 @@ async def asr_transcribe(
             }
             if seg.speaker_id:
                 seg_dict["speaker_id"] = seg.speaker_id
-            # 添加字词级时间戳（如果存在）
+            # Add word-level timestamps (if available)
             if seg.word_tokens:
                 seg_dict["word_tokens"] = [
                     {
@@ -305,10 +305,10 @@ async def asr_transcribe(
                 ]
             segments_data.append(seg_dict)
 
-        # 计算请求处理时间
+        # Calculate request processing time
         request_duration = time.time() - request_start_time
 
-        # 返回成功响应（统一数据结构）
+        # Return successful response (unified data structure)
         response_data = {
             "task_id": task_id,
             "result": asr_result.text,
@@ -329,9 +329,9 @@ async def asr_transcribe(
         DefaultServerErrorException,
     ) as e:
         e.task_id = task_id
-        logger.error(f"[{task_id}] ASR异常: {e.message}")
+        logger.error(f"[{task_id}] ASR exception: {e.message}")
 
-        # 使用标准错误格式
+        # Use standard error format
         response_data = e.to_dict()
         return JSONResponse(
             content=response_data,
@@ -340,46 +340,46 @@ async def asr_transcribe(
         )
 
     except Exception as e:
-        logger.error(f"[{task_id}] 未知异常: {str(e)}")
+        logger.error(f"[{task_id}] Unknown exception: {str(e)}")
 
-        # 使用标准错误格式
+        # Use standard error format
         from ...core.exceptions import create_error_response
         response_data = create_error_response(
             error_code="DEFAULT_SERVER_ERROR",
-            message=f"内部服务错误: {str(e)}",
+            message=f"Internal service error: {str(e)}",
             task_id=task_id,
         )
         return JSONResponse(content=response_data, headers={"task_id": task_id})
 
     finally:
-        # 清理临时文件
+        # Clean up temporary files
         audio_service.cleanup(audio_path, normalized_audio_path)
 
 
 @router.get(
     "/asr/health",
     response_model=ASRHealthCheckResponse,
-    summary="ASR 服务健康检查",
+    summary="ASR Service Health Check",
     description="""
-检查语音识别服务的运行状态和资源使用情况。
+Check the running status and resource usage of the speech recognition service.
 
-## 返回信息
-- **status**: 服务状态（healthy/unhealthy/error）
-- **model_loaded**: 默认模型是否已加载
-- **device**: 当前推理设备（cuda:0/cpu）
-- **loaded_models**: 已加载的模型列表
-- **memory_usage**: GPU 显存使用情况（仅 GPU 模式）
+## Response Information
+- **status**: Service status (healthy/unhealthy/error)
+- **model_loaded**: Whether the default model is loaded
+- **device**: Current inference device (cuda:0/cpu)
+- **loaded_models**: List of loaded models
+- **memory_usage**: GPU memory usage (GPU mode only)
 """,
 )
 async def health_check(request: Request):
-    """ASR服务健康检查端点"""
-    # 鉴权
+    """ASR service health check endpoint"""
+    # Authentication
     result, content = validate_token(request)
     if not result:
         raise AuthenticationException(content, "health_check")
 
     try:
-        # 尝试获取默认模型的引擎
+        # Try to get the default model engine
         try:
             runtime_router = get_runtime_router()
             default_model = runtime_router.resolve_model_id(None)
@@ -419,27 +419,27 @@ async def health_check(request: Request):
 @router.get(
     "/asr/models",
     response_model=ASRModelsResponse,
-    summary="获取声明条目列表",
+    summary="Get Declared Entries List",
     description="""
-返回系统声明的离线模型与 realtime capability 信息。
+Return system-declared offline models and realtime capability information.
 
-## 条目说明
+## Entry Description
 
-| ID | 类型 | 说明 |
-|----|------|------|
-| qwen3-asr-1.7b | model | 离线/实时共用的 Qwen3-ASR 模型条目 |
-| qwen3-asr-0.6b | model | 轻量版 Qwen3-ASR 模型条目 |
+| ID | Type | Description |
+|----|------|-------------|
+| qwen3-asr-1.7b | model | Offline/Realtime shared Qwen3-ASR model entry |
+| qwen3-asr-0.6b | model | Lightweight Qwen3-ASR model entry |
 | paraformer-large | capability | WebSocket realtime capability |
 
-## 返回信息
-- **declared_entries**: 声明的模型与 capability 列表
-- **declared_count**: 声明项总数
-- **runtime**: 运行时加载状态
+## Response Information
+- **declared_entries**: Declared models and capabilities list
+- **declared_count**: Total number of declared items
+- **runtime**: Runtime load status
 """,
 )
 async def list_models(request: Request):
-    """获取声明条目列表端点"""
-    # 鉴权
+    """Get declared entries list endpoint"""
+    # Authentication
     result, content = validate_token(request)
     if not result:
         raise AuthenticationException(content, "list_models")
@@ -461,5 +461,5 @@ async def list_models(request: Request):
             },
         }
     except Exception as e:
-        logger.error(f"获取模型列表时发生错误: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"获取模型列表失败: {str(e)}")
+        logger.error(f"Error occurred while getting model list: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to get model list: {str(e)}")

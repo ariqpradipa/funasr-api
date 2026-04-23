@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-FastAPI应用创建和配置
+FastAPI application creation and configuration
 """
 
 import warnings
@@ -24,7 +24,7 @@ from .core.executor import shutdown_executor
 from .api.v1 import api_router
 from .utils.boot_events import emit_boot_event
 
-# 忽略 Pydantic V2 兼容性警告
+# Ignore Pydantic V2 compatibility warnings
 warnings.filterwarnings("ignore", message="Valid config keys have changed in V2")
 warnings.filterwarnings("ignore", message=".*has conflict with protected namespace.*")
 warnings.filterwarnings("ignore", category=UserWarning, module="pydantic")
@@ -33,13 +33,13 @@ logger = logging.getLogger(__name__)
 
 
 def cleanup_temp_directory():
-    """清理临时目录中的旧文件"""
+    """Clean up old files in the temporary directory"""
     import time
     temp_dir = settings.TEMP_DIR
     if not os.path.exists(temp_dir):
         return
 
-    # 清理超过 1 小时的临时文件
+    # Clean up temporary files older than 1 hour
     max_age_seconds = 3600
     current_time = time.time()
     cleaned_count = 0
@@ -57,26 +57,26 @@ def cleanup_temp_directory():
                         pass
 
         if cleaned_count > 0:
-            logger.info(f"已清理 {cleaned_count} 个过期临时文件")
+            logger.info(f"Cleaned up {cleaned_count} expired temporary files")
     except Exception as e:
-        logger.warning(f"清理临时目录时出错: {e}")
+        logger.warning(f"Error cleaning temporary directory: {e}")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """应用生命周期管理"""
+    """Application lifecycle management"""
     workers = int(os.getenv("WORKERS", "1"))
     worker_id = get_worker_id()
 
-    # 启动时
-    logger.info(f"Worker [{worker_id}] 启动中...")
-    emit_boot_event("phase_start", phase="worker", total=1, message=f"Worker [{worker_id}] 启动中")
+    # Startup
+    logger.info(f"Worker [{worker_id}] starting...")
+    emit_boot_event("phase_start", phase="worker", total=1, message=f"Worker [{worker_id}] starting")
 
-    # 清理旧的临时文件（仅主 Worker 执行）
+    # Clean up old temporary files (only main Worker executes this)
     if worker_id == 0:
         cleanup_temp_directory()
 
-    # 所有 Worker 都需要预加载模型
+    # All Workers need to preload models
     try:
         from .utils.model_loader import (
             preload_models,
@@ -88,43 +88,43 @@ async def lifespan(app: FastAPI):
             emit_boot_event("error", phase="integrity", message="required model integrity check failed")
             raise RuntimeError("required model integrity check failed")
 
-        logger.info(f"Worker [{worker_id}] 正在加载模型...")
+        logger.info(f"Worker [{worker_id}] loading models...")
         preload_result = preload_models()
 
-        # 记录加载结果
+        # Log loading results
         asr_results = preload_result.get("asr_models", {})
         loaded_count = sum(1 for r in asr_results.values() if r.get("loaded"))
         total_count = len(asr_results)
-        logger.info(f"Worker [{worker_id}] 模型加载完成: {loaded_count}/{total_count}")
+        logger.info(f"Worker [{worker_id}] model loading complete: {loaded_count}/{total_count}")
         failed_asr_models = {
             model_id: status.get("error")
             for model_id, status in asr_results.items()
             if not status.get("loaded") and status.get("error")
         }
         if failed_asr_models:
-            logger.error(f"Worker [{worker_id}] ASR模型预加载失败详情: {failed_asr_models}")
-            emit_boot_event("error", phase="preload", message=f"ASR模型预加载失败详情: {failed_asr_models}")
+            logger.error(f"Worker [{worker_id}] ASR model preload failure details: {failed_asr_models}")
+            emit_boot_event("error", phase="preload", message=f"ASR model preload failure details: {failed_asr_models}")
 
     except Exception as e:
-        logger.error(f"Worker [{worker_id}] 模型预加载失败: {e}")
-        logger.warning(f"Worker [{worker_id}] 模型将在首次使用时加载")
-        emit_boot_event("error", phase="worker", message=f"模型预加载失败: {e}")
+        logger.error(f"Worker [{worker_id}] model preload failed: {e}")
+        logger.warning(f"Worker [{worker_id}] models will be loaded on first use")
+        emit_boot_event("error", phase="worker", message=f"Model preload failed: {e}")
 
-    logger.info(f"Worker [{worker_id}] 已就绪")
-    emit_boot_event("ready", phase="worker", message=f"Worker [{worker_id}] 已就绪")
+    logger.info(f"Worker [{worker_id}] ready")
+    emit_boot_event("ready", phase="worker", message=f"Worker [{worker_id}] ready")
 
     yield
 
-    # 关闭时
-    logger.info(f"Worker [{worker_id}] 正在关闭推理线程池...")
+    # Shutdown
+    logger.info(f"Worker [{worker_id}] shutting down inference thread pool...")
     shutdown_executor()
-    logger.info(f"Worker [{worker_id}] 已关闭")
+    logger.info(f"Worker [{worker_id}] shut down")
 
 
 def create_app() -> FastAPI:
-    """创建FastAPI应用"""
+    """Create the FastAPI application"""
 
-    # 设置日志
+    # Set up logging
     setup_logging()
 
     app = FastAPIOffline(
@@ -133,10 +133,10 @@ def create_app() -> FastAPI:
         version=settings.APP_VERSION,
         docs_url=settings.docs_url,
         redoc_url=settings.redoc_url,
-        lifespan=lifespan,  # 添加生命周期管理
+        lifespan=lifespan,  # Add lifecycle management
     )
 
-    # 添加CORS中间件
+    # Add CORS middleware
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -145,39 +145,39 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    # 注册异常处理器（安全修复：使用不泄露内部信息的处理器）
+    # Register exception handlers (security fix: use handlers that do not leak internal information)
     app.add_exception_handler(APIException, api_exception_handler)
     app.add_exception_handler(Exception, create_safe_exception_handler())
 
 
-    # 注册API路由
+    # Register API routes
     app.include_router(api_router)
 
-    # 根路径
-    @app.get("/", summary="根路径", description="API服务根路径")
+    # Root path
+    @app.get("/", summary="Root path", description="API service root path")
     async def root():
         return {
             "message": settings.APP_NAME,
             "version": settings.APP_VERSION,
             "description": settings.APP_DESCRIPTION,
             "endpoints": {
-                # 阿里云兼容 API
+                # Alibaba Cloud compatible API
                 "asr": "/stream/v1/asr",
                 "asr_models": "/stream/v1/asr/models",
                 "asr_health": "/stream/v1/asr/health",
                 "ws_asr": "/ws/v1/asr",
-                # Qwen3-ASR 专用 WebSocket 流式 (POC)
+                # Qwen3-ASR dedicated WebSocket streaming (POC)
                 "ws_qwen3_asr": "/ws/v1/qwen3/asr",
-                # OpenAI 兼容 API
+                # OpenAI compatible API
                 "openai_models": "/v1/models",
                 "openai_transcriptions": "/v1/audio/transcriptions",
-                # 文档
-                "docs": settings.docs_url or "禁用",
+                # Docs
+                "docs": settings.docs_url or "Disabled",
             },
         }
 
     return app
 
 
-# 创建全局应用实例
+# Create global application instance
 app = create_app()

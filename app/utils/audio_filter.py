@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-音频过滤工具 - 用于流式ASR的近场/远场声音检测
+Audio Filtering Utilities - Near-field/Far-field Sound Detection for Streaming ASR
 """
 
 import numpy as np
@@ -11,13 +11,13 @@ logger = logging.getLogger(__name__)
 
 
 def calculate_rms_energy(audio_array: np.ndarray) -> float:
-    """计算音频RMS能量
+    """Calculate audio RMS energy
 
     Args:
-        audio_array: float32音频数组，范围-1.0到1.0
+        audio_array: float32 audio array, range -1.0 to 1.0
 
     Returns:
-        RMS能量值
+        RMS energy value
     """
     if len(audio_array) == 0:
         return 0.0
@@ -30,16 +30,16 @@ def is_nearfield_voice(
     rms_threshold: float = 0.01,
     enable_filter: bool = True,
 ) -> Tuple[bool, Dict]:
-    """判断是否为近场有效声音（仅基于RMS能量）
+    """Determine if near-field valid sound (RMS energy based only)
 
     Args:
-        audio_array: float32音频数组，范围-1.0到1.0
-        sample_rate: 采样率（保留用于兼容性）
-        rms_threshold: RMS能量阈值
-        enable_filter: 是否启用过滤（开关）
+        audio_array: float32 audio array, range -1.0 to 1.0
+        sample_rate: Sample rate (kept for compatibility)
+        rms_threshold: RMS energy threshold
+        enable_filter: Whether to enable filtering (switch)
 
     Returns:
-        (is_nearfield, metrics): 是否近场声音 + 检测指标详情
+        (is_nearfield, metrics): Is near-field sound + detection metric details
     """
     if not enable_filter:
         return True, {'enabled': False}
@@ -47,10 +47,10 @@ def is_nearfield_voice(
     if len(audio_array) == 0:
         return False, {'error': 'empty_array'}
 
-    # 计算RMS能量
+    # Calculate RMS energy
     rms_energy = calculate_rms_energy(audio_array)
 
-    # 仅使用RMS能量判断
+    # Use RMS energy only for judgment
     is_nearfield = rms_energy >= rms_threshold
 
     metrics = {

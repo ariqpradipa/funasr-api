@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
-"""
-模型预加载工具
-在应用启动时预加载所有需要的模型,避免首次请求时的延迟
+"""Model Preloading Utilities
+Preload all required models at application startup to avoid first-request delays
 """
 
 import logging
@@ -208,34 +207,36 @@ def _build_huggingface_spec(
         required_patterns=required_patterns,
         min_total_size_bytes=min_total_size_bytes,
     )
+
+
 def print_model_statistics(result: dict[str, Any], use_logger: bool = True) -> None:
-    """打印模型加载统计信息 - KISS版本：只显示已加载的模型"""
+    """Print model loading statistics - KISS version: show only loaded models"""
     output = logger.info if use_logger else print
 
     loaded_models = []
 
-    # 收集已加载的ASR模型
+    # Collect loaded ASR models
     for model_id, status in result["asr_models"].items():
         if status["loaded"]:
-            loaded_models.append(f"ASR模型({model_id})")
+            loaded_models.append(f"ASR Model({model_id})")
 
-    # 收集已加载的其他模型
+    # Collect loaded other models
     other_models = [
-        ("vad_model", "语音活动检测模型(VAD)"),
-        ("speaker_diarization_model", "说话人分离模型(CAM++)"),
+        ("vad_model", "Voice Activity Detection Model(VAD)"),
+        ("speaker_diarization_model", "Speaker Diarization Model(CAM++)"),
     ]
     for key, name in other_models:
         if result[key]["loaded"]:
             loaded_models.append(name)
 
-    # 简洁输出
+    # Concise output
     output("=" * 50)
     if loaded_models:
-        output(f"✅ 已加载 {len(loaded_models)} 个模型:")
+        output(f"✅ Loaded {len(loaded_models)} models:")
         for i, name in enumerate(loaded_models, 1):
             output(f"   {i}. {name}")
     else:
-        output("⚠️  没有模型被加载")
+        output("⚠️  No models loaded")
     output("=" * 50)
 
 
@@ -246,6 +247,7 @@ def _should_check_qwen_forced_aligner(
     """Return True when startup integrity should require Qwen forced aligner files."""
     _ = (resolved_device, using_cpu_qwen_rust)
     return True
+
 
 def _build_required_model_integrity_specs() -> list[ModelIntegritySpec]:
     from ..core.config import settings
@@ -305,10 +307,10 @@ def verify_required_models_integrity(use_logger: bool = True) -> dict[str, Any]:
 
     if not use_logger:
         output("=" * 60)
-        output(f"🔍 开始检查运行时模型完整性，共 {total} 个")
+        output(f"🔍 Starting runtime model integrity check, total {total} models")
         output("=" * 60)
         for index, spec in enumerate(specs, start=1):
-            output(f"[{index}/{total}] 检查 {spec.description}")
+            output(f"[{index}/{total}] Checking {spec.description}")
             result = _check_model_integrity_spec(spec)
             results.append(result)
             if result["ok"]:
@@ -331,7 +333,7 @@ def verify_required_models_integrity(use_logger: bool = True) -> dict[str, Any]:
                     f"path={result['path']}"
                 )
         output("=" * 60)
-        output(f"模型完整性检查完成: total={total} ok={total - len(invalid)} failed={len(invalid)}")
+        output(f"Model integrity check complete: total={total} ok={total - len(invalid)} failed={len(invalid)}")
         output("=" * 60)
         return {
             "total": total,
@@ -339,19 +341,19 @@ def verify_required_models_integrity(use_logger: bool = True) -> dict[str, Any]:
             "invalid_models": invalid,
         }
 
-    logger.info("开始检查运行时模型完整性: total=%s", total)
-    with _StartupProgress("检查运行时模型完整性", total) as progress:
+    logger.info("Starting runtime model integrity check: total=%s", total)
+    with _StartupProgress("Check runtime model integrity", total) as progress:
         for spec in specs:
-            progress.update(f"检查 {spec.description}")
+            progress.update(f"Checking {spec.description}")
             result = _check_model_integrity_spec(spec)
             results.append(result)
             if not result["ok"]:
                 invalid.append(result)
                 if result["reason"] == "directory_missing":
-                    logger.error("模型完整性检查失败: %s, reason=directory_missing, path=%s", spec.description, result["path"])
+                    logger.error("Model integrity check failed: %s, reason=directory_missing, path=%s", spec.description, result["path"])
                 elif result["reason"] == "required_files_missing":
                     logger.error(
-                        "模型完整性检查失败: %s, reason=required_files_missing, missing=%s, size=%s, path=%s",
+                        "Model integrity check failed: %s, reason=required_files_missing, missing=%s, size=%s, path=%s",
                         spec.description,
                         ", ".join(result["missing_patterns"]),
                         _format_bytes(result["total_size_bytes"]),
@@ -359,15 +361,15 @@ def verify_required_models_integrity(use_logger: bool = True) -> dict[str, Any]:
                     )
                 else:
                     logger.error(
-                        "模型完整性检查失败: %s, reason=directory_too_small, size=%s, path=%s",
+                        "Model integrity check failed: %s, reason=directory_too_small, size=%s, path=%s",
                         spec.description,
                         _format_bytes(result["total_size_bytes"]),
                         result["path"],
                     )
-            progress.advance(f"检查完成 {spec.description}")
+            progress.advance(f"Check complete {spec.description}")
 
     logger.info(
-        "模型完整性检查完成: total=%s ok=%s failed=%s",
+        "Model integrity check complete: total=%s ok=%s failed=%s",
         total,
         total - len(invalid),
         len(invalid),
@@ -378,22 +380,24 @@ def verify_required_models_integrity(use_logger: bool = True) -> dict[str, Any]:
         "results": results,
         "invalid_models": invalid,
     }
+
+
 def preload_models() -> dict[str, Any]:
     """
-    预加载所有需要的模型（根据 ENABLE_* 配置过滤）
+    Preload all required models (filter by ENABLE_* configuration)
 
     Returns:
-        dict: 包含加载状态的字典
+        dict: Dictionary containing loading status
     """
-    # 修复 CAM++ 配置文件（用于离线环境）
+    # Fix CAM++ configuration file (for offline environment)
     try:
         from .download_models import fix_camplusplus_config
         fix_camplusplus_config()
     except Exception:
-        pass  # 修复失败不影响启动
+        pass  # Fix failure doesn't affect startup
 
     result: dict[str, Any] = {
-        "asr_models": {},  # 所有ASR模型加载状态
+        "asr_models": {},  # All ASR model loading status
         "vad_model": {"loaded": False, "error": None},
         "punc_model": {"loaded": False, "error": None},
         "punc_realtime_model": {"loaded": False, "error": None},
@@ -403,11 +407,11 @@ def preload_models() -> dict[str, Any]:
     from ..core.config import settings
     from ..core.device import detect_device
 
-    # 初始化变量，避免未绑定错误
+    # Initialize variables to avoid unbound errors
     asr_device = detect_device(settings.DEVICE)
     model_manager = None
 
-    # 1. 预加载所有配置的ASR模型（根据 ENABLE_* 配置过滤）
+    # 1. Preload all configured ASR models (filter by ENABLE_* configuration)
     try:
         from ..services.asr.manager import get_model_manager
         from ..services.asr.model_plan import get_runtime_model_ids
@@ -416,21 +420,21 @@ def preload_models() -> dict[str, Any]:
         model_manager = get_model_manager()
         runtime_router = get_runtime_router()
 
-        # 获取所有模型配置
+        # Get all model configurations
         all_models = model_manager.list_declared_entries()
         model_ids = [m["id"] for m in all_models]
 
         models_to_load = get_runtime_model_ids(model_ids)
 
         if not models_to_load:
-            logger.warning("⚠️  当前环境未解析出可运行的 ASR 模型")
+            logger.warning("⚠️  No runnable ASR models resolved for current environment")
 
     except Exception as e:
-        logger.error(f"❌ 获取模型管理器失败: {e}")
+        logger.error(f"❌ Failed to get model manager: {e}")
         models_to_load = []
         runtime_router = None
 
-    # 辅助函数：检查是否要加载 paraformer
+    # Helper function: check whether to load paraformer
     paraformer_enabled = "paraformer-large" in models_to_load
 
     total_steps = len(models_to_load) + 2
@@ -440,16 +444,16 @@ def preload_models() -> dict[str, Any]:
             total_steps += 1
 
     logger.info(
-        "开始预加载模型: declared=%s runtime=%s models=%s",
+        "Starting model preload: declared=%s runtime=%s models=%s",
         len(model_ids) if model_manager else 0,
         len(models_to_load),
-        ", ".join(models_to_load) if models_to_load else "（无）",
+        ", ".join(models_to_load) if models_to_load else "(none)",
     )
 
-    with _StartupProgress("预加载模型", total_steps) as progress:
+    with _StartupProgress("Preload models", total_steps) as progress:
         for model_id in models_to_load:
             result["asr_models"][model_id] = {"loaded": False, "error": None}
-            progress.update(f"加载 ASR 模型 {model_id}")
+            progress.update(f"Loading ASR model {model_id}")
             try:
                 if runtime_router is None:
                     raise RuntimeError("runtime router unavailable")
@@ -457,11 +461,11 @@ def preload_models() -> dict[str, Any]:
                 result["asr_models"][model_id]["loaded"] = True
             except Exception as e:
                 result["asr_models"][model_id]["error"] = str(e)
-                logger.error("ASR模型预加载失败: %s, error=%s", model_id, e)
-            progress.advance(f"已完成 ASR 模型 {model_id}")
+                logger.error("ASR model preload failed: %s, error=%s", model_id, e)
+            progress.advance(f"ASR model complete {model_id}")
 
-        # 2. 预加载语音活动检测模型(VAD)
-        progress.update("加载语音活动检测模型(VAD)")
+        # 2. Preload Voice Activity Detection Model (VAD)
+        progress.update("Loading Voice Activity Detection Model (VAD)")
         try:
             from ..services.asr.engines import get_global_vad_model
 
@@ -469,15 +473,15 @@ def preload_models() -> dict[str, Any]:
             if vad_model:
                 result["vad_model"]["loaded"] = True
             else:
-                result["vad_model"]["error"] = "语音活动检测模型(VAD)加载后返回None"
+                result["vad_model"]["error"] = "Voice Activity Detection Model (VAD) returned None after loading"
         except Exception as e:
             result["vad_model"]["error"] = str(e)
-            logger.error("语音活动检测模型(VAD)加载失败: %s", e)
-        progress.advance("已完成语音活动检测模型(VAD)")
+            logger.error("Voice Activity Detection Model (VAD) loading failed: %s", e)
+        progress.advance("Voice Activity Detection Model (VAD) complete")
 
-        # 3. 预加载标点符号模型 (离线版)
+        # 3. Preload Punctuation Model (offline version)
         if paraformer_enabled:
-            progress.update("加载标点符号模型(离线)")
+            progress.update("Loading Punctuation Model (offline)")
             try:
                 from ..services.asr.engines import get_global_punc_model
 
@@ -485,15 +489,15 @@ def preload_models() -> dict[str, Any]:
                 if punc_model:
                     result["punc_model"]["loaded"] = True
                 else:
-                    result["punc_model"]["error"] = "标点符号模型加载后返回None"
+                    result["punc_model"]["error"] = "Punctuation model returned None after loading"
             except Exception as e:
                 result["punc_model"]["error"] = str(e)
-                logger.error("标点符号模型(离线)加载失败: %s", e)
-            progress.advance("已完成标点符号模型(离线)")
+                logger.error("Punctuation Model (offline) loading failed: %s", e)
+            progress.advance("Punctuation Model (offline) complete")
 
-        # 4. 预加载实时标点符号模型 (如果启用)
+        # 4. Preload Real-time Punctuation Model (if enabled)
         if paraformer_enabled and settings.ASR_ENABLE_REALTIME_PUNC:
-            progress.update("加载标点符号模型(实时)")
+            progress.update("Loading Real-time Punctuation Model")
             try:
                 from ..services.asr.engines import get_global_punc_realtime_model
 
@@ -501,14 +505,14 @@ def preload_models() -> dict[str, Any]:
                 if punc_realtime_model:
                     result["punc_realtime_model"]["loaded"] = True
                 else:
-                    result["punc_realtime_model"]["error"] = "实时标点符号模型加载后返回None"
+                    result["punc_realtime_model"]["error"] = "Real-time punctuation model returned None after loading"
             except Exception as e:
                 result["punc_realtime_model"]["error"] = str(e)
-                logger.error("实时标点符号模型加载失败: %s", e)
-            progress.advance("已完成标点符号模型(实时)")
+                logger.error("Real-time Punctuation Model loading failed: %s", e)
+            progress.advance("Real-time Punctuation Model complete")
 
-        # 5. 预加载说话人分离模型 (CAM++) - 必需模型，始终加载
-        progress.update("加载说话人分离模型(CAM++)")
+        # 5. Preload Speaker Diarization Model (CAM++) - Required model, always load
+        progress.update("Loading Speaker Diarization Model (CAM++)")
         try:
             from ..utils.speaker_diarizer import get_global_diarization_pipeline
 
@@ -516,11 +520,11 @@ def preload_models() -> dict[str, Any]:
             if diarization_pipeline:
                 result["speaker_diarization_model"]["loaded"] = True
             else:
-                result["speaker_diarization_model"]["error"] = "说话人分离模型加载后返回None"
+                result["speaker_diarization_model"]["error"] = "Speaker diarization model returned None after loading"
         except Exception as e:
             result["speaker_diarization_model"]["error"] = str(e)
-            logger.error("说话人分离模型(CAM++)加载失败: %s", e)
-        progress.advance("已完成说话人分离模型(CAM++)")
+            logger.error("Speaker Diarization Model (CAM++) loading failed: %s", e)
+        progress.advance("Speaker Diarization Model (CAM++) complete")
 
     loaded_asr_count = sum(1 for status in result["asr_models"].values() if status["loaded"])
     total_asr_count = len(result["asr_models"])
@@ -535,7 +539,7 @@ def preload_models() -> dict[str, Any]:
         if result[key]["error"]
     )
     logger.info(
-        "模型预加载完成: asr=%s/%s extra_loaded=%s extra_failed=%s",
+        "Model preload complete: asr=%s/%s extra_loaded=%s extra_failed=%s",
         loaded_asr_count,
         total_asr_count,
         extra_loaded,

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
 """
-ASR服务模块
-包含语音识别相关的服务和引擎
+ASR service module
+Contains speech recognition related services and engines
 """

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-统一音频处理工具
-ASR音频处理功能
+Unified Audio Processing Utilities
+ASR Audio Processing Functions
 """
 
 import os
@@ -30,11 +30,11 @@ logger = logging.getLogger(__name__)
 
 
 def validate_audio_format(format_str: Optional[str]) -> bool:
-    """验证音频格式是否支持"""
+    """Validate whether audio format is supported"""
     if not format_str:
-        return True  # 如果未指定格式，允许通过
+        return True  # Allow if format not specified
 
-    # 统一转换为小写进行比较
+    # Convert to lowercase for comparison
     format_lower = format_str.lower()
     supported_formats = [fmt.lower() for fmt in AudioFormat.get_enums()]
 
@@ -42,47 +42,47 @@ def validate_audio_format(format_str: Optional[str]) -> bool:
 
 
 def validate_sample_rate(sample_rate: Optional[int]) -> bool:
-    """验证采样率是否支持"""
+    """Validate whether sample rate is supported"""
     if not sample_rate:
-        return True  # 如果未指定采样率，允许通过
+        return True  # Allow if sample rate not specified
 
     return sample_rate in SampleRate.get_enums()
 
 
 def download_audio_from_url(url: str, max_size: Optional[int] = None) -> bytes:
-    """从 URL 下载音频文件
+    """Download audio file from URL
 
     Args:
-        url: 音频文件 URL
-        max_size: 最大文件大小限制
+        url: Audio file URL
+        max_size: Maximum file size limit
 
     Returns:
-        音频文件的二进制数据
+        Binary data of audio file
 
     Raises:
-        InvalidParameterException: URL 无效或下载失败
-        InvalidMessageException: 文件太大
+        InvalidParameterException: Invalid URL or download failed
+        InvalidMessageException: File too large
     """
     if not url:
-        raise InvalidParameterException("URL 不能为空")
+        raise InvalidParameterException("URL cannot be empty")
 
-    # SSRF 防护：验证 URL 安全性（阻止内网/元数据端点访问）
+    # SSRF protection: verify URL safety (block internal network/metadata endpoints)
     if not is_safe_url(url):
-        raise InvalidParameterException("URL 包含不安全的目标地址")
+        raise InvalidParameterException("URL contains unsafe destination address")
 
     max_file_size = max_size or settings.MAX_AUDIO_SIZE
 
     try:
         response = requests.get(url, timeout=30, stream=True)
-        response.raise_for_status().
+        response.raise_for_status()
 
-        # 检查Content-Length头
+        # Check Content-Length header
         content_length = response.headers.get("content-length")
         if content_length and int(content_length) > max_file_size:
             max_size_mb = max_file_size // 1024 // 1024
-            raise InvalidMessageException(f"音频文件太大，最大支持{max_size_mb}MB")
+            raise InvalidMessageException(f"Audio file too large, maximum supported {max_size_mb}MB")
 
-        # 分块下载并检查大小
+        # Download in chunks and check size
         audio_data = BytesIO()
         downloaded_size = 0
 
@@ -90,27 +90,27 @@ def download_audio_from_url(url: str, max_size: Optional[int] = None) -> bytes:
             downloaded_size += len(chunk)
             if downloaded_size > max_file_size:
                 max_size_mb = max_file_size // 1024 // 1024
-                raise InvalidMessageException(f"音频文件太大，最大支持{max_size_mb}MB")
+                raise InvalidMessageException(f"Audio file too large, maximum supported {max_size_mb}MB")
             audio_data.write(chunk)
 
         return audio_data.getvalue()
 
     except requests.RequestException as e:
-        raise InvalidParameterException(f"下载音频文件失败: {str(e)}")
+        raise InvalidParameterException(f"Failed to download audio file: {str(e)}")
 
 
 def save_audio_to_temp_file(audio_data: bytes, suffix: str = ".wav") -> str:
-    """保存音频数据到临时文件
+    """Save audio data to temporary file
 
     Args:
-        audio_data: 音频二进制数据
-        suffix: 文件后缀
+        audio_data: Audio binary data
+        suffix: File suffix
 
     Returns:
-        临时文件路径
+        Temporary file path
 
     Raises:
-        AudioProcessingException: 保存失败
+        AudioProcessingException: Save failed
     """
     try:
         with tempfile.NamedTemporaryFile(
@@ -119,14 +119,14 @@ def save_audio_to_temp_file(audio_data: bytes, suffix: str = ".wav") -> str:
             temp_file.write(audio_data)
             return temp_file.name
     except Exception as e:
-        raise DefaultServerErrorException(f"保存音频文件失败: {str(e)}")
+        raise DefaultServerErrorException(f"Failed to save audio file: {str(e)}")
 
 
 def cleanup_temp_file(file_path: str) -> None:
-    """清理临时文件
+    """Clean up temporary file
 
     Args:
-        file_path: 文件路径
+        file_path: File path
     """
     try:
         if file_path and os.path.exists(file_path):
@@ -136,42 +136,42 @@ def cleanup_temp_file(file_path: str) -> None:
             if os.path.exists(tsscale_path):
                 os.remove(tsscale_path)
     except Exception:
-        # 静默忽略清理错误
+        # Silently ignore cleanup errors
         pass
 
 
 def load_audio_file(audio_path: str, target_sr: int = 16000) -> Tuple[np.ndarray, int]:
-    """加载音频文件并转换为指定采样率
+    """Load audio file and convert to specified sample rate
 
     Args:
-        audio_path: 音频文件路径
-        target_sr: 目标采样率
+        audio_path: Audio file path
+        target_sr: Target sample rate
 
     Returns:
-        (audio_data, sample_rate): 音频数据和采样率
+        (audio_data, sample_rate): Audio data and sample rate
 
     Raises:
-        AudioProcessingException: 加载失败
+        AudioProcessingException: Loading failed
     """
     try:
-        # 使用librosa加载音频
+        # Load audio using librosa
         audio_data, sr = librosa.load(audio_path, sr=target_sr)
         return audio_data, int(sr)
     except Exception as e:
-        raise DefaultServerErrorException(f"加载音频文件失败: {str(e)}")
+        raise DefaultServerErrorException(f"Failed to load audio file: {str(e)}")
 
 
 def get_audio_duration(audio_path: str) -> float:
-    """获取音频文件时长
+    """Get audio file duration
 
     Args:
-        audio_path: 音频文件路径
+        audio_path: Audio file path
 
     Returns:
-        音频时长（秒）
+        Audio duration in seconds
 
     Raises:
-        AudioProcessingException: 获取时长失败
+        AudioProcessingException: Failed to get duration
     """
     try:
         # Load audio and get duration
@@ -179,14 +179,14 @@ def get_audio_duration(audio_path: str) -> float:
         duration = librosa.get_duration(y=y, sr=sr)
         return duration
     except Exception as e:
-        raise DefaultServerErrorException(f"获取音频时长失败: {str(e)}")
+        raise DefaultServerErrorException(f"Failed to get audio duration: {str(e)}")
 
 
 def get_container_duration(audio_path: str) -> Optional[float]:
-    """通过 ffprobe 获取音频容器的 metadata 时长
+    """Get container metadata duration via ffprobe
 
-    对于 m4a/AAC 等压缩格式，容器记录的时长可能与实际解码样本数不一致
-    （常见于 m3u8/ts 分片合并的音频）。返回 None 表示获取失败。
+    For compressed formats like m4a/AAC, container duration may differ from actual decoded samples
+    (common in m3u8/ts fragment merged audio). Returns None if failed.
     """
     try:
         result = subprocess.run(
@@ -197,22 +197,22 @@ def get_container_duration(audio_path: str) -> Optional[float]:
         if result.returncode == 0 and result.stdout.strip():
             return float(result.stdout.strip())
     except Exception as e:
-        logger.debug(f"ffprobe 获取容器时长失败: {e}")
+        logger.debug(f"ffprobe get container duration failed: {e}")
     return None
 
 
 def get_timestamp_scale(original_audio_path: str, decoded_duration: float) -> float:
-    """计算时间戳缩放系数
+    """Calculate timestamp scaling factor
 
-    对比容器 metadata 时长与解码后实际时长，返回缩放系数。
-    用于修正 m4a/AAC 等格式中容器时长与解码时长不一致的问题。
+    Compare container metadata duration with decoded actual duration, return scaling factor.
+    Used to fix container/decoded duration inconsistency in m4a/AAC formats.
 
     Args:
-        original_audio_path: 原始音频文件路径（转换前）
-        decoded_duration: 解码后的实际音频时长（秒）
+        original_audio_path: Original audio file path (before conversion)
+        decoded_duration: Actual audio duration after decoding (seconds)
 
     Returns:
-        缩放系数（容器时长 / 解码时长），无差异时返回 1.0
+        Scaling factor (container duration / decoded duration), returns 1.0 if no difference
     """
     container_duration = get_container_duration(original_audio_path)
     if container_duration is None or decoded_duration <= 0:
@@ -220,11 +220,11 @@ def get_timestamp_scale(original_audio_path: str, decoded_duration: float) -> fl
 
     scale = container_duration / decoded_duration
     if abs(scale - 1.0) < 0.001:
-        # 差异 < 0.1%，忽略
+        # Difference < 0.1%, ignore
         return 1.0
 
     logger.info(
-        f"检测到容器/解码时长不一致: container={container_duration:.3f}s, "
+        f"Detected container/decoded duration mismatch: container={container_duration:.3f}s, "
         f"decoded={decoded_duration:.3f}s, scale={scale:.6f}"
     )
     return scale
@@ -235,23 +235,23 @@ def resample_audio_array(
     original_sr: int,
     target_sr: int,
 ) -> np.ndarray:
-    """重采样音频数组
+    """Resample audio array
 
     Args:
-        audio_array: 原始音频数据
-        original_sr: 原始采样率
-        target_sr: 目标采样率
+        audio_array: Original audio data
+        original_sr: Original sample rate
+        target_sr: Target sample rate
 
     Returns:
-        重采样后的音频数据
+        Resampled audio data
     """
     if original_sr == target_sr:
         return audio_array
 
     try:
-        # 确保是1D数组用于librosa重采样
+        # Ensure 1D array for librosa resampling
         if audio_array.ndim > 1:
-            # 如果是多声道，取第一个声道
+            # Take first channel if multi-channel
             if audio_array.shape[0] > audio_array.shape[1]:
                 audio_1d = audio_array[0, :]
             else:
@@ -263,47 +263,47 @@ def resample_audio_array(
         else:
             audio_1d = audio_array
 
-        # 使用librosa进行重采样
+        # Resample using librosa
         resampled = librosa.resample(audio_1d, orig_sr=original_sr, target_sr=target_sr)
 
-        logger.info(f"音频重采样: {original_sr}Hz -> {target_sr}Hz")
+        logger.info(f"Audio resampled: {original_sr}Hz -> {target_sr}Hz")
         return resampled
 
     except Exception as e:
-        logger.warning(f"音频重采样失败: {str(e)}，使用原始音频")
+        logger.warning(f"Audio resampling failed: {str(e)}, using original audio")
         return audio_array
 
 
 def adjust_audio_volume(audio_array: np.ndarray, volume: int) -> np.ndarray:
-    """调节音频音量
+    """Adjust audio volume
 
     Args:
-        audio_array: 音频数据数组
-        volume: 音量值，范围0~100，50为原始音量
+        audio_array: Audio data array
+        volume: Volume value, range 0~100, 50 is original volume
 
     Returns:
-        调节后的音频数据
+        Adjusted audio data
     """
     if int(volume) == 50:
         return audio_array
 
     if volume < 0 or volume > 100:
-        logger.warning(f"音量值{volume}超出范围[0,100]，使用默认值50")
+        logger.warning(f"Volume value {volume} out of range [0,100], using default 50")
         volume = 50
 
-    # 将音量值转换为倍数 (0-100 -> 0-2.0)
+    # Convert volume value to multiplier (0-100 -> 0-2.0)
     volume_factor = volume / 50.0
 
-    # 应用音量调节
+    # Apply volume adjustment
     adjusted_audio = audio_array * volume_factor
 
-    # 防止削波，如果音量过大导致超过范围，进行归一化
+    # Prevent clipping, normalize if value exceeds range due to high volume
     max_val = np.max(np.abs(adjusted_audio))
     if max_val > 1.0:
         adjusted_audio = adjusted_audio / max_val
-        logger.info(f"音量调节后进行归一化，最大值: {max_val:.3f}")
+        logger.info(f"Normalized after volume adjustment, max value: {max_val:.3f}")
 
-    logger.info(f"音频音量已调节: {volume}/100 (倍数: {volume_factor:.2f})")
+    logger.info(f"Audio volume adjusted: {volume}/100 (multiplier: {volume_factor:.2f})")
     return adjusted_audio
 
 
@@ -315,54 +315,54 @@ def save_audio_array(
     original_sr: Optional[int] = None,
     volume: int = 50,
 ) -> str:
-    """保存音频数组到文件
+    """Save audio array to file
 
     Args:
-        audio_array: 音频数据数组
-        output_path: 输出文件路径
-        sample_rate: 目标采样率
-        format: 音频格式
-        original_sr: 原始采样率（用于重采样）
-        volume: 音量值，范围0~100，默认50
+        audio_array: Audio data array
+        output_path: Output file path
+        sample_rate: Target sample rate
+        format: Audio format
+        original_sr: Original sample rate (for resampling)
+        volume: Volume value, range 0~100, default 50
 
     Returns:
-        保存的文件路径
+        Saved file path
 
     Raises:
-        AudioProcessingException: 保存失败
+        AudioProcessingException: Save failed
     """
     try:
-        # 如果指定了原始采样率且与目标采样率不同，进行重采样
+        # Resample if original sample rate specified and differs from target
         if original_sr and original_sr != sample_rate:
             audio_array = resample_audio_array(audio_array, original_sr, sample_rate)
 
-        # 调节音频音量
+        # Adjust audio volume
         audio_array = adjust_audio_volume(audio_array, volume)
 
-        # 确保音频数据是float32格式
+        # Ensure audio data is float32 format
         if audio_array.dtype != np.float32:
             audio_array = audio_array.astype(np.float32)
 
-        # 确保音频数据在正确的范围内
+        # Ensure audio data is in correct range
         if np.max(np.abs(audio_array)) > 1.0:
             audio_array = audio_array / np.max(np.abs(audio_array))
 
-        # 确保是2D张量 (channels, samples)
+        # Ensure 2D tensor (channels, samples)
         if audio_array.ndim == 1:
-            audio_array = audio_array[np.newaxis, :]  # 添加通道维度
+            audio_array = audio_array[np.newaxis, :]  # Add channel dimension
         elif audio_array.ndim > 2:
             audio_array = audio_array.squeeze()
             if audio_array.ndim == 1:
                 audio_array = audio_array[np.newaxis, :]
 
-        # 根据格式选择保存方法
+        # Choose save method based on format
         if format.lower() == "wav":
-            # 使用torchaudio保存WAV格式
+            # Save WAV format using torchaudio
             audio_tensor = cast(Any, torch).as_tensor(audio_array)
             torchaudio.save(output_path, audio_tensor, sample_rate)
         else:
-            # 使用soundfile保存其他格式
-            # 确保音频数据是单声道
+            # Save other formats using soundfile
+            # Ensure audio data is mono
             if audio_array.shape[0] > 1:
                 audio_array = np.mean(audio_array, axis=0)
 
@@ -371,36 +371,36 @@ def save_audio_array(
         return output_path
 
     except Exception as e:
-        raise DefaultServerErrorException(f"保存音频文件失败: {str(e)}")
+        raise DefaultServerErrorException(f"Failed to save audio file: {str(e)}")
 
 
 def convert_audio_to_wav(
     input_path: str, output_path: Optional[str] = None, target_sr: int = 16000
 ) -> str:
-    """转换音频文件为WAV格式
+    """Convert audio file to WAV format
 
     Args:
-        input_path: 输入文件路径
-        output_path: 输出文件路径（可选）
-        target_sr: 目标采样率，默认16000Hz
+        input_path: Input file path
+        output_path: Output file path (optional)
+        target_sr: Target sample rate, default 16000Hz
 
     Returns:
-        转换后的文件路径
+        Converted file path
 
     Raises:
-        AudioProcessingException: 转换失败
+        AudioProcessingException: Conversion failed
     """
     if not output_path:
         output_path = input_path.rsplit(".", 1)[0] + ".wav"
 
     try:
-        # 使用librosa加载并重采样
+        # Load and resample using librosa
         audio_data, _ = librosa.load(input_path, sr=target_sr)
         sf.write(output_path, audio_data, target_sr, format="WAV")
         return output_path
 
     except Exception as e:
-        # 尝试使用ffmpeg转换
+        # Try conversion using ffmpeg
         try:
             subprocess.run(
                 [
@@ -418,37 +418,37 @@ def convert_audio_to_wav(
             )
             return output_path
         except (subprocess.CalledProcessError, FileNotFoundError):
-            raise DefaultServerErrorException(f"音频格式转换失败: {str(e)}")
+            raise DefaultServerErrorException(f"Audio format conversion failed: {str(e)}")
 
 
 def normalize_audio_for_asr(audio_path: str, target_sr: int = 16000) -> str:
-    """将音频文件标准化为ASR模型所需的格式
+    """Normalize audio file to format required by ASR model
 
-    转换后会自动检测容器/解码时长不一致（常见于 m3u8/ts 合并的 m4a/AAC），
-    若检测到差异，将缩放系数写入 sidecar 文件 ``{normalized_path}.tsscale``，
-    下游 ``transcribe_long_audio`` 会自动读取并修正时间戳。
+    After conversion, automatically detects container/decoded duration mismatch (common in m3u8/ts merged m4a/AAC),
+    if detected, writes scaling factor to sidecar file ``{normalized_path}.tsscale``,
+    downstream ``transcribe_long_audio`` will automatically read and correct timestamps.
 
     Args:
-        audio_path: 输入音频文件路径
-        target_sr: 目标采样率，默认16000Hz
+        audio_path: Input audio file path
+        target_sr: Target sample rate, default 16000Hz
 
     Returns:
-        标准化后的WAV文件路径
+        Normalized WAV file path
     """
     try:
-        # 检查文件扩展名
+        # Check file extension
         file_ext = os.path.splitext(audio_path)[1].lower()
 
-        # 如果已经是WAV格式且采样率正确，直接返回
+        # If already WAV format and sample rate correct, return directly
         if file_ext == ".wav":
-            # 检查采样率
+            # Check sample rate
             _, sr = librosa.load(audio_path, sr=None)
             if sr == target_sr:
                 return audio_path
 
-        # 转换为标准WAV格式
+        # Convert to standard WAV format
         normalized_path = convert_audio_to_wav(audio_path, target_sr=target_sr)
-        logger.debug(f"音频文件已标准化: {audio_path} -> {normalized_path}")
+        logger.debug(f"Audio file normalized: {audio_path} -> {normalized_path}")
 
         # Detect container/decoded duration mismatch and write sidecar
         if normalized_path != audio_path:
@@ -462,18 +462,18 @@ def normalize_audio_for_asr(audio_path: str, target_sr: int = 16000) -> str:
         return normalized_path
 
     except Exception as e:
-        raise DefaultServerErrorException(f"音频标准化失败: {str(e)}")
+        raise DefaultServerErrorException(f"Audio normalization failed: {str(e)}")
 
 
 def generate_temp_audio_path(prefix: str = "audio", suffix: str = ".wav") -> str:
-    """生成临时音频文件路径
+    """Generate temporary audio file path
 
     Args:
-        prefix: 文件名前缀
-        suffix: 文件后缀
+        prefix: File name prefix
+        suffix: File suffix
 
     Returns:
-        临时文件路径
+        Temporary file path
     """
     import time
 
@@ -483,18 +483,18 @@ def generate_temp_audio_path(prefix: str = "audio", suffix: str = ".wav") -> str
 
 
 def detect_audio_format_from_bytes(data: bytes) -> str:
-    """通过文件头（magic bytes）检测音频格式
+    """Detect audio format from file header (magic bytes)
 
     Args:
-        data: 音频文件的前几个字节
+        data: First few bytes of audio file
 
     Returns:
-        文件后缀（包含点号）
+        File suffix (with dot)
     """
     if len(data) < 12:
         return ".wav"
 
-    # 检查常见音频格式的文件头
+    # Check common audio format file headers
     if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
         return ".wav"
     elif data[:3] == b"ID3" or (data[0:2] == b"\xff\xfb") or (data[0:2] == b"\xff\xfa"):
@@ -504,36 +504,36 @@ def detect_audio_format_from_bytes(data: bytes) -> str:
     elif data[:4] == b"OggS":
         return ".ogg"
     elif data[4:8] == b"ftyp":
-        # M4A/AAC/MP4/MOV 容器
+        # M4A/AAC/MP4/MOV container
         return ".mp4"
     elif data[:4] == b"\x1aE\xdf\xa3":
         # WebM/MKV
         return ".webm"
 
-    # 默认为 wav，librosa 会自动处理
+    # Default to wav, librosa will handle automatically
     return ".wav"
 
 
 def get_audio_file_suffix(
     audio_address: Optional[str] = None, audio_data: Optional[bytes] = None
 ) -> str:
-    """自动识别音频文件后缀
+    """Automatically identify audio file suffix
 
     Args:
-        audio_address: 音频文件URL（可选）
-        audio_data: 音频二进制数据（可选，用于检测文件头）
+        audio_address: Audio file URL (optional)
+        audio_data: Audio binary data (optional, for file header detection)
 
     Returns:
-        文件后缀（包含点号）
+        File suffix (with dot)
     """
     if audio_address:
-        # 从URL中提取扩展名
+        # Extract extension from URL
         from urllib.parse import urlparse, unquote
 
         parsed = urlparse(audio_address)
         path = unquote(parsed.path)
 
-        # 获取扩展名
+        # Get extension
         ext = os.path.splitext(path)[1].lower()
         if ext and ext in [
             ".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aac", ".pcm", ".webm",
@@ -541,13 +541,13 @@ def get_audio_file_suffix(
         ]:
             return ext
 
-        # 无法识别扩展名，默认为 .wav
+        # Cannot identify extension, default to .wav
         return ".wav"
 
     elif audio_data:
-        # 通过文件头检测格式
+        # Detect format from file header
         return detect_audio_format_from_bytes(audio_data[:12])
 
     else:
-        # 默认为 .wav
+        # Default to .wav
         return ".wav"

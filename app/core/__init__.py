@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
 """
-核心模块
-包含配置、异常、安全等基础组件
+Core Module
+Contains configuration, exceptions, security and other foundational components
 """

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-说话人分离模块
-基于 CAM++ 的说话人分离，用于多说话人音频分割
+Speaker Diarization Module
+CAM++ based speaker diarization for multi-speaker audio segmentation
 """
 
 from loguru import logger
@@ -19,7 +19,7 @@ import torch
 from ..core.config import settings
 from ..core.exceptions import DefaultServerErrorException
 
-# 全局 CAM++ pipeline 缓存（单例）
+# Global CAM++ pipeline cache (singleton)
 _global_diarization_pipeline: Any | None = None
 _diarization_pipeline_lock = threading.Lock()
 _diarization_inference_semaphore = threading.BoundedSemaphore(1)
@@ -27,7 +27,7 @@ _diarization_inference_semaphore = threading.BoundedSemaphore(1)
 
 @dataclass
 class SpeakerSegment:
-    """说话人分段信息"""
+    """Speaker segment information"""
 
     start_ms: int
     end_ms: int
@@ -53,15 +53,14 @@ class SpeakerSegment:
 
 
 def _resolve_modelscope_device() -> str:
-    """根据配置和硬件自动选择 modelscope pipeline 设备
-    """
+    """Resolve modelscope pipeline device based on configuration and hardware"""
     from ..core.device import detect_device
 
     return detect_device(settings.DEVICE)
 
 
 def _move_pipeline_model_to_device(pipeline_instance: Any, modelscope_device: str) -> None:
-    """将 pipeline 的底层模型迁移到目标设备。"""
+    """Migrate pipeline underlying model to target device."""
     if hasattr(pipeline_instance, "device_name"):
         pipeline_instance.device_name = modelscope_device
     model = getattr(pipeline_instance, "model", None)
@@ -76,7 +75,7 @@ def _create_modelscope_pipeline(
     modelscope_device: str,
     model_revision: Optional[str] = None,
 ) -> Any:
-    """创建 modelscope pipeline，并在需要时把底层模型迁移到目标设备。"""
+    """Create modelscope pipeline, migrate underlying model to target device when needed."""
     from modelscope.pipelines import pipeline
 
     pipeline_kwargs: dict[str, Any] = {
@@ -98,16 +97,17 @@ def _enable_batched_sv(
     max_batch_size: int = 32,
 ) -> Any:
     """
-    对说话人分离 pipeline 启用 batched SV 推理。
+    Enable batched SV inference for speaker diarization pipeline.
 
-    原始 pipeline 的 forward 方法逐个 segment 调用 sv_pipeline 提取 embedding，
-    这里改为将所有 segment 拼成一个 batch 一次性推理，大幅减少 GPU 调用次数。
-    同时将子 pipeline（sv / vad / change_locator）绑定到指定 device。
+    Original pipeline forward method calls sv_pipeline one by one to extract embeddings,
+    here changed to concatenate all segments into one batch for one-time inference,
+    greatly reducing number of GPU calls.
+    Also bind sub-pipelines (sv / vad / change_locator) to specified device.
 
     Args:
-        pipeline_instance: CAM++ diarization pipeline 实例
-        modelscope_device: 设备名称
-        max_batch_size: 最大批处理大小，防止 OOM
+        pipeline_instance: CAM++ diarization pipeline instance
+        modelscope_device: Device name
+        max_batch_size: Maximum batch size, prevent OOM
     """
     if getattr(pipeline_instance, "_batched_sv_enabled", False):
         return pipeline_instance
@@ -116,7 +116,7 @@ def _enable_batched_sv(
 
     config = getattr(pipeline_instance, "config", None)
     if not isinstance(config, Mapping):
-        logger.warning("CAM++ pipeline 缺少可读取的 config，跳过 batched SV 优化")
+        logger.warning("CAM++ pipeline lacks readable config, skipping batched SV optimization")
         return pipeline_instance
 
     sv_model = config.get("speaker_model")
@@ -146,7 +146,7 @@ def _enable_batched_sv(
         )
 
     def batched_forward(self: Any, segments: Sequence[Sequence[Any]]) -> np.ndarray:
-        """批量提取说话人 embedding，替代逐段串行推理"""
+        """Batch extract speaker embeddings, replace segment-by-segment serial inference"""
         sv_model_instance = getattr(getattr(self, "sv_pipeline", None), "model", None)
         emb_size = int(getattr(sv_model_instance, "emb_size", 192))
 
@@ -154,7 +154,7 @@ def _enable_batched_sv(
             return np.empty((0, emb_size), dtype=np.float32)
 
         if sv_model_instance is None:
-            raise RuntimeError("CAM++ sv_pipeline.model 未初始化")
+            raise RuntimeError("CAM++ sv_pipeline.model not initialized")
 
         all_embeddings: list[np.ndarray] = []
         total_segments = len(segments)
@@ -203,7 +203,7 @@ def _enable_batched_sv(
     pipeline_instance._batched_sv_enabled = True
 
     logger.info(
-        "CAM++ 说话人分离启用 batched SV: device={}, sv_device={}, vad_device={}",
+        "CAM++ speaker diarization enabled batched SV: device={}, sv_device={}, vad_device={}",
         modelscope_device,
         getattr(getattr(pipeline_instance, "sv_pipeline", None), "device_name", "unknown"),
         getattr(getattr(pipeline_instance, "vad_pipeline", None), "device_name", "unknown"),
@@ -212,7 +212,7 @@ def _enable_batched_sv(
 
 
 def get_global_diarization_pipeline() -> Any:
-    """获取全局说话人分离 pipeline（懒加载单例）"""
+    """Get global speaker diarization pipeline (lazy loading singleton)"""
     global _global_diarization_pipeline
 
     with _diarization_pipeline_lock:
@@ -226,7 +226,7 @@ def get_global_diarization_pipeline() -> Any:
                 modelscope_device = _resolve_modelscope_device()
 
                 logger.info(
-                    "正在加载 CAM++ 说话人分离模型: {}, device={}",
+                    "Loading CAM++ speaker diarization model: {}, device={}",
                     model_path,
                     modelscope_device,
                 )
@@ -238,16 +238,16 @@ def get_global_diarization_pipeline() -> Any:
                 _global_diarization_pipeline = _enable_batched_sv(
                     _global_diarization_pipeline, modelscope_device
                 )
-                logger.info("CAM++ 模型加载成功（已启用 batched SV）")
+                logger.info("CAM++ model loaded successfully (batched SV enabled)")
             except Exception as e:
-                logger.error(f"CAM++ 模型加载失败: {e}")
-                raise DefaultServerErrorException(f"说话人分离模型加载失败: {str(e)}")
+                logger.error(f"CAM++ model loading failed: {e}")
+                raise DefaultServerErrorException(f"Speaker diarization model loading failed: {str(e)}")
 
     return _global_diarization_pipeline
 
 
 class SpeakerDiarizer:
-    """基于 CAM++ 的说话人分离器"""
+    """CAM++ based Speaker Diarizer"""
 
     DEFAULT_MIN_SEGMENT_SEC = 1.0
     DEFAULT_SAMPLE_RATE = 16000
@@ -262,23 +262,23 @@ class SpeakerDiarizer:
     def diarize(
         self, audio_path: str
     ) -> List[SpeakerSegment]:
-        """执行说话人分离
+        """Execute speaker diarization
 
         Args:
-            audio_path: 音频文件路径
+            audio_path: Audio file path
 
         Returns:
-            原始分段列表（未合并）
+            Raw segment list (unmerged)
         """
         try:
             pipeline = get_global_diarization_pipeline()
 
-            logger.info(f"开始说话人分离: {audio_path}")
+            logger.info(f"Starting speaker diarization: {audio_path}")
             with _diarization_inference_semaphore:
                 result = pipeline(audio_path)
 
-            # 解析结果: {'text': [[start, end, speaker_id], ...]}
-            # pipeline 返回类型不确定，需要安全地获取 'text' 字段
+            # Parse result: {'text': [[start, end, speaker_id], ...]}
+            # pipeline return type uncertain, need to safely get 'text' field
             if isinstance(result, dict):
                 raw_output = result.get('text', [])
             else:
@@ -290,20 +290,20 @@ class SpeakerDiarizer:
                     try:
                         start_ms = int(float(seg[0]) * 1000)
                         end_ms = int(float(seg[1]) * 1000)
-                        speaker_id = f"说话人{int(seg[2]) + 1}"
+                        speaker_id = f"Speaker{int(seg[2]) + 1}"
                         segments.append(SpeakerSegment(
                             start_ms=start_ms,
                             end_ms=end_ms,
                             speaker_id=speaker_id,
                         ))
                     except (ValueError, TypeError) as e:
-                        logger.warning(f"跳过格式错误的片段: {seg}, 错误: {e}")
+                        logger.warning(f"Skip malformed segment: {seg}, error: {e}")
 
-            logger.info(f"说话人分离完成，原始片段数: {len(segments)}")
-            # 诊断日志：打印前20个原始片段
+            logger.info(f"Speaker diarization complete, raw segment count: {len(segments)}")
+            # Diagnostic log: print first 20 raw segments
             for i, seg in enumerate(segments[:20]):
                 logger.debug(
-                    f"[CAM++原始] #{i}: {seg.start_sec:.2f}-{seg.end_sec:.2f}s "
+                    f"[CAM++ Raw] #{i}: {seg.start_sec:.2f}-{seg.end_sec:.2f}s "
                     f"({seg.duration_sec:.2f}s) {seg.speaker_id}"
                 )
             return segments
@@ -311,37 +311,37 @@ class SpeakerDiarizer:
         except Exception as e:
             error_msg = str(e).lower()
 
-            # 音频太短时，返回默认的单说话人片段
+            # Audio too short, return default single speaker segment
             if "too short" in error_msg:
-                logger.warning(f"音频时长过短，CAM++ 无法处理，返回单说话人片段: {e}")
+                logger.warning(f"Audio duration too short, CAM++ cannot process, return single speaker segment: {e}")
 
-                # 获取音频时长
+                # Get audio duration
                 try:
                     audio_duration_ms = int(librosa.get_duration(path=audio_path) * 1000)
                 except Exception:
-                    # 无法获取时长时使用默认值
+                    # Use default value if unable to get duration
                     audio_duration_ms = 5000
 
                 return [
                     SpeakerSegment(
                         start_ms=0,
                         end_ms=audio_duration_ms,
-                        speaker_id="说话人1",
+                        speaker_id="Speaker1",
                     )
                 ]
 
-            # 其他异常正常抛出
-            logger.error(f"说话人分离失败: {e}")
-            raise DefaultServerErrorException(f"说话人分离失败: {str(e)}")
+            # Other exceptions re-raise normally
+            logger.error(f"Speaker diarization failed: {e}")
+            raise DefaultServerErrorException(f"Speaker diarization failed: {str(e)}")
 
     def merge_consecutive_segments(
         self, segments: List[SpeakerSegment]
     ) -> List[SpeakerSegment]:
-        """合并同一说话人的连续片段"""
+        """Merge consecutive segments of same speaker"""
         if not segments:
             return []
 
-        # 按开始时间排序
+        # Sort by start time
         sorted_segments = sorted(segments, key=lambda x: x.start_ms)
 
         merged = []
@@ -353,13 +353,13 @@ class SpeakerDiarizer:
 
         for seg in sorted_segments[1:]:
             if seg.speaker_id == current.speaker_id:
-                # 同一说话人，扩展结束时间
+                # Same speaker, extend end time
                 current.end_ms = max(current.end_ms, seg.end_ms)
             else:
-                # 不同说话人，保存当前段，开始新段
+                # Different speaker, save current segment, start new segment
                 logger.debug(
-                    f"[合并中断] 说话人切换: {current.speaker_id} → {seg.speaker_id} "
-                    f"在 {seg.start_sec:.2f}s，保存片段 {current.start_sec:.2f}-{current.end_sec:.2f}s"
+                    f"[Merge interrupt] Speaker switch: {current.speaker_id} → {seg.speaker_id} "
+                    f"at {seg.start_sec:.2f}s, save segment {current.start_sec:.2f}-{current.end_sec:.2f}s"
                 )
                 merged.append(current)
                 current = SpeakerSegment(
@@ -368,14 +368,14 @@ class SpeakerDiarizer:
                     speaker_id=seg.speaker_id,
                 )
 
-        # 保存最后一段
+        # Save last segment
         merged.append(current)
 
-        logger.info(f"合并同一说话人连续片段: {len(segments)} → {len(merged)}")
-        # 诊断日志：打印合并后的前20个片段
+        logger.info(f"Merge consecutive same-speaker segments: {len(segments)} → {len(merged)}")
+        # Diagnostic log: print first 20 merged segments
         for i, seg in enumerate(merged[:20]):
             logger.debug(
-                f"[合并后] #{i}: {seg.start_sec:.2f}-{seg.end_sec:.2f}s "
+                f"[After merge] #{i}: {seg.start_sec:.2f}-{seg.end_sec:.2f}s "
                 f"({seg.duration_sec:.2f}s) {seg.speaker_id}"
             )
         return merged
@@ -383,49 +383,49 @@ class SpeakerDiarizer:
     def merge_short_segments(
         self, segments: List[SpeakerSegment]
     ) -> List[SpeakerSegment]:
-        """智能合并短片段
+        """Intelligently merge short segments
 
-        策略：
-        1. 第一层：<10s的片段向后合并（避免孤立短片段）
-        2. 第二层：60s累积合并（合并连续片段）
+        Strategy:
+        1. Layer 1: <10s segments merge backward (avoid isolated short segments)
+        2. Layer 2: 60s cumulative merge (merge continuous segments)
         """
         if not segments:
             return []
 
-        # 按开始时间排序
+        # Sort by start time
         sorted_segments = sorted(segments, key=lambda x: x.start_ms)
 
-        # 第一层：<10s累积向后合并（循环计算直到>=10s或超过60s）
+        # Layer 1: <10s cumulative backward merge (loop calculate until >=10s or exceed 60s)
         merged = []
         i = 0
         while i < len(sorted_segments):
             seg = sorted_segments[i]
 
-            # 如果>=10s，直接添加
+            # If >=10s, add directly
             if seg.duration_sec >= 10.0:
                 merged.append(seg)
                 i += 1
                 continue
 
-            # <10s，开始累积合并
+            # <10s, start cumulative merge
             current_start_ms = seg.start_ms
             current_end_ms = seg.end_ms
             current_duration_sec = seg.duration_sec
             j = i + 1
 
-            # 累积合并，只要<10s且同说话人且不超过60s
+            # Cumulative merge, as long as <10s and same speaker and not exceed 60s
             while j < len(sorted_segments) and current_duration_sec < 10.0:
                 next_seg = sorted_segments[j]
                 if next_seg.speaker_id != seg.speaker_id:
                     break
                 new_duration = (next_seg.end_ms - current_start_ms) / 1000.0
-                if new_duration > 60.0:  # 不能超过60s上限
+                if new_duration > 60.0:  # Cannot exceed 60s upper limit
                     break
                 current_end_ms = next_seg.end_ms
                 current_duration_sec = new_duration
                 j += 1
 
-            # 创建合并后的片段
+            # Create merged segment
             merged_seg = SpeakerSegment(
                 start_ms=current_start_ms,
                 end_ms=current_end_ms,
@@ -435,12 +435,12 @@ class SpeakerDiarizer:
 
             if j > i + 1:
                 logger.debug(
-                    f"[第一层] {seg.speaker_id}: "
-                    f"累积合并了 {j - i} 个片段，结果 {merged_seg.duration_sec:.1f}s"
+                    f"[Layer 1] {seg.speaker_id}: "
+                    f"Cumulative merged {j - i} segments, result {merged_seg.duration_sec:.1f}s"
                 )
             i = j
 
-        # 第二层：60s累积合并
+        # Layer 2: 60s cumulative merge
         final_merged = []
         i = 0
         while i < len(merged):
@@ -449,7 +449,7 @@ class SpeakerDiarizer:
             current_end_ms = seg.end_ms
             j = i + 1
 
-            # 累积合并，只要 <= 60s 且同说话人
+            # Cumulative merge, as long as <= 60s and same speaker
             while j < len(merged):
                 next_seg = merged[j]
                 if next_seg.speaker_id != seg.speaker_id:
@@ -469,8 +469,8 @@ class SpeakerDiarizer:
 
             if j > i + 1:
                 logger.debug(
-                    f"[第二层] {seg.speaker_id}: "
-                    f"合并了 {j - i} 个片段"
+                    f"[Layer 2] {seg.speaker_id}: "
+                    f"Merged {j - i} segments"
                 )
             i = j
 
@@ -481,36 +481,36 @@ class SpeakerDiarizer:
         audio_path: str,
         output_dir: Optional[str] = None,
     ) -> List[SpeakerSegment]:
-        """完整的说话人分离流程
+        """Complete speaker diarization process
 
-        流程：
-        1. 执行CAM++说话人分离
-        2. 智能合并短片段（两层合并策略）
-           - 第一层：<10s片段累积合并
-           - 第二层：60s累积合并
-        3. 提取音频数据，保存临时文件
+        Process:
+        1. Execute CAM++ speaker diarization
+        2. Intelligently merge short segments (two-layer merge strategy)
+           - Layer 1: <10s segment cumulative merge
+           - Layer 2: 60s cumulative merge
+        3. Extract audio data, save temporary files
 
         Args:
-            audio_path: 音频文件路径
-            output_dir: 输出目录
+            audio_path: Audio file path
+            output_dir: Output directory
 
         Returns:
-            SpeakerSegment 列表
+            SpeakerSegment list
         """
         try:
-            # 1. 执行说话人分离
+            # 1. Execute speaker diarization
             raw_segments = self.diarize(audio_path)
 
             if not raw_segments:
-                logger.warning("说话人分离未检测到任何片段")
+                logger.warning("Speaker diarization detected no segments")
                 return []
 
-            # 2. 智能合并短片段（第一个<10s的同说话人片段向后合并）
+            # 2. Intelligently merge short segments (first <10s same-speaker segment merges backward)
             final_segments = self.merge_short_segments(raw_segments)
-            logger.info(f"智能合并完成: {len(raw_segments)} → {len(final_segments)} 个片段")
+            logger.info(f"Intelligent merge complete: {len(raw_segments)} → {len(final_segments)} segments")
 
-            # 4. 加载音频并提取片段
-            logger.info("加载音频并提取片段...")
+            # 4. Load audio and extract segments
+            logger.info("Loading audio and extracting segments...")
             audio_data, sr = librosa.load(audio_path, sr=self.DEFAULT_SAMPLE_RATE)
 
             output_dir = output_dir or settings.TEMP_DIR
@@ -522,7 +522,7 @@ class SpeakerDiarizer:
 
                 seg.audio_data = audio_data[start_sample:end_sample]
 
-                # 保存临时文件
+                # Save temporary file
                 temp_file = tempfile.NamedTemporaryFile(
                     delete=False,
                     suffix=".wav",
@@ -535,29 +535,29 @@ class SpeakerDiarizer:
                 sf.write(temp_path, seg.audio_data, sr)
                 seg.temp_file = temp_path
 
-            # 统计
+            # Statistics
             unique_speakers = sorted(set(seg.speaker_id for seg in final_segments))
             logger.info(
-                f"音频分割完成: {len(final_segments)} 个片段, "
-                f"{len(unique_speakers)} 个说话人"
+                f"Audio segmentation complete: {len(final_segments)} segments, "
+                f"{len(unique_speakers)} speakers"
             )
             for spk in unique_speakers:
                 spk_segs = [s for s in final_segments if s.speaker_id == spk]
                 total_time = sum(s.duration_sec for s in spk_segs)
-                logger.info(f"  {spk}: {len(spk_segs)} 片段, {total_time:.2f}s")
+                logger.info(f"  {spk}: {len(spk_segs)} segments, {total_time:.2f}s")
 
             return final_segments
 
         except Exception as e:
-            logger.error(f"说话人分离流程失败: {e}")
-            raise DefaultServerErrorException(f"说话人分离失败: {str(e)}")
+            logger.error(f"Speaker diarization process failed: {e}")
+            raise DefaultServerErrorException(f"Speaker diarization failed: {str(e)}")
 
     @staticmethod
     def cleanup_segments(segments: List[SpeakerSegment]) -> None:
-        """清理临时文件"""
+        """Clean up temporary files"""
         for seg in segments:
             if seg.temp_file and os.path.exists(seg.temp_file):
                 try:
                     os.remove(seg.temp_file)
                 except Exception as e:
-                    logger.warning(f"清理临时文件失败: {seg.temp_file}, {e}")
+                    logger.warning(f"Failed to clean up temporary file: {seg.temp_file}, {e}")
