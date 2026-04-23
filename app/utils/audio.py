@@ -24,6 +24,7 @@ from ..core.exceptions import (
     DefaultServerErrorException,
 )
 from ..models.common import SampleRate, AudioFormat
+from .url_validator import is_safe_url
 
 logger = logging.getLogger(__name__)
 
@@ -49,27 +50,31 @@ def validate_sample_rate(sample_rate: Optional[int]) -> bool:
 
 
 def download_audio_from_url(url: str, max_size: Optional[int] = None) -> bytes:
-    """从URL下载音频文件
+    """从 URL 下载音频文件
 
     Args:
-        url: 音频文件URL
+        url: 音频文件 URL
         max_size: 最大文件大小限制
 
     Returns:
         音频文件的二进制数据
 
     Raises:
-        InvalidParameterException: URL无效或下载失败
+        InvalidParameterException: URL 无效或下载失败
         InvalidMessageException: 文件太大
     """
     if not url:
-        raise InvalidParameterException("URL不能为空")
+        raise InvalidParameterException("URL 不能为空")
+
+    # SSRF 防护：验证 URL 安全性（阻止内网/元数据端点访问）
+    if not is_safe_url(url):
+        raise InvalidParameterException("URL 包含不安全的目标地址")
 
     max_file_size = max_size or settings.MAX_AUDIO_SIZE
 
     try:
         response = requests.get(url, timeout=30, stream=True)
-        response.raise_for_status()
+        response.raise_for_status().
 
         # 检查Content-Length头
         content_length = response.headers.get("content-length")

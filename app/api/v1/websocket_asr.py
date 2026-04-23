@@ -380,4 +380,17 @@ async def qwen_asr_websocket(websocket: WebSocket, task_id: Optional[str] = None
     """Qwen3-ASR WebSocket 流式识别端点"""
     if task_id is None:
         task_id = str(uuid.uuid4())[:8]
+    
+    # 鉴权检查
+    from ...core.security import validate_websocket_token
+    result, message = validate_websocket_token(websocket, task_id)
+    if not result:
+        await websocket.send_json({
+            "type": "error",
+            "task_id": task_id,
+            "message": message,
+        })
+        await websocket.close(code=4001)
+        return
+    
     await _qwen3_service.handle_connection(websocket, task_id)
