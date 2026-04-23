@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""API v1版本路由"""
+"""API v1 版本路由"""
 
 from fastapi import APIRouter
 from .asr import router as asr_router
 from .websocket_asr import router as websocket_asr_router
 from .openai_compatible import router as openai_router
+from .secure_files import router as secure_files_router
 
 api_router = APIRouter()
 
@@ -16,3 +17,6 @@ api_router.include_router(websocket_asr_router)
 
 # OpenAI 兼容 API
 api_router.include_router(openai_router)
+
+# 安全文件访问端点（认证后可下载临时文件）
+api_router.include_router(secure_files_router)

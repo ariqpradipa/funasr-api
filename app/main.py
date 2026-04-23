@@ -17,6 +17,7 @@ from .core.exceptions import (
     APIException,
     api_exception_handler,
     general_exception_handler,
+    create_safe_exception_handler,
 )
 from .core.logging import setup_logging, get_worker_id
 from .core.executor import shutdown_executor
@@ -139,17 +140,15 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
-        allow_credentials=True,
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
-    # 注册异常处理器
+    # 注册异常处理器（安全修复：使用不泄露内部信息的处理器）
     app.add_exception_handler(APIException, api_exception_handler)
-    app.add_exception_handler(Exception, general_exception_handler)
+    app.add_exception_handler(Exception, create_safe_exception_handler())
 
-    # 注册静态文件服务（用于临时文件）
-    app.mount("/tmp", StaticFiles(directory=settings.TEMP_DIR), name="temp_files")
 
     # 注册API路由
     app.include_router(api_router)

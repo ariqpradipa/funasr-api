@@ -157,13 +157,50 @@ async def api_exception_handler(request: Request, exc: Exception) -> JSONRespons
 
 
 async def general_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """通用异常处理器"""
-    logger.error(f"未处理的异常: {str(exc)}", exc_info=True)
+    """通用异常处理器（不推荐 - 会泄露内部信息）
+    
+    已过时，请使用 create_safe_exception_handler() 创建安全的处理器
+    """
+    logger.error(f"未处理的异常：{str(exc)}", exc_info=True)
 
     # 使用标准错误格式
     response_data = create_error_response(
         error_code="DEFAULT_SERVER_ERROR",
-        message=f"内部服务错误: {str(exc)}",
+        message="Internal server error occurred",
     )
 
     return JSONResponse(content=response_data, status_code=500)
+
+
+def create_safe_exception_handler(show_internal_logs: bool = True):
+    """创建安全的通用异常处理器（推荐）
+    
+    安全特性:
+    - 不向客户端泄露内部异常详情
+    - 服务器端记录完整异常堆栈（可选）
+    - 返回统一的错误消息
+    
+    Args:
+        show_internal_logs: 是否在服务器日志中记录详细异常（默认 True）
+    
+    Returns:
+        异常处理器函数
+    """
+    async def safe_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        task_id = getattr(request, "state", None)
+        task_id = getattr(task_id, "task_id", "") if task_id else ""
+        
+        # 服务器端记录完整异常（用于调试和审计）
+        if show_internal_logs:
+            logger.error(f"[{task_id or 'unknown'}] 未处理的异常：{type(exc).__name__}", exc_info=True)
+        
+        # 客户端仅看到通用错误消息
+        response_data = create_error_response(
+            error_code="DEFAULT_SERVER_ERROR",
+            message="Internal server error occurred",
+            task_id=task_id or "",
+        )
+
+        return JSONResponse(content=response_data, status_code=500)
+    
+    return safe_exception_handler
